@@ -72,7 +72,8 @@ jobs:
           New-Item -ItemType Directory -Force web/download | Out-Null
           Copy-Item out/*.apk web/download/
           Copy-Item LICENSE web/LICENSE.txt
-          installer/build.ps1
+          & installer/build.ps1
+          Set-Location $env:GITHUB_WORKSPACE
           Copy-Item installer/output/*.exe out/
       - name: Установка, обновление и удаление
         shell: pwsh

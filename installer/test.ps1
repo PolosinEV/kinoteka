@@ -21,7 +21,7 @@ function Uninstall {
     Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
     Start-Sleep 5
     Check 'службы удалены' (-not (Get-Service KinotekaWeb, KinotekaDB -ErrorAction SilentlyContinue))
-    Remove-Item $app -Recurse -Force
+    if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 }
 $answers = '/NASHOST=192.168.1.10 /NASPATH=Movies /ADMINPASS=test-1 /PORT=8099 /SAMPLES=1'
 
