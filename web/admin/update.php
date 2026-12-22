@@ -44,7 +44,7 @@ ob_start(); ?>
   <p><?= t('Файлы сайта заменятся новыми. Настройки сохранятся, прежние файлы и копия базы останутся в папке backups.') ?></p>
   <?php endif; ?>
   <div class="form__foot"><a class="btn" href="<?= h($u['page']) ?>" target="_blank" rel="noopener"><?= t('Что нового') ?></a>
-  <?php if (by_installer()): ?><a class="btn btn--primary" href="<?= h($u['exe'] ?? $u['page']) ?>"><?= t('Скачать установщик') ?></a>
+  <?php if (by_installer()): ?><a class="btn btn--primary" href="<?= h($u['exe']) ?>"><?= t('Скачать установщик') ?></a>
   <?php elseif (!empty($u['zip'])): ?><button class="btn btn--primary" name="action" value="site"><?= t('Обновить Кинотеку') ?></button><?php endif; ?></div>
 <?php else: ?>
   <h2><?= isset($u['error']) ? t('Не удалось проверить новую версию') : t('Установлена последняя версия') ?></h2>

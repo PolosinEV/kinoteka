@@ -16,6 +16,8 @@ function Site($title) {
     Check 'примеры в каталоге' ((Page 'catalog.php') -match '1974')
     $code = (Invoke-WebRequest 'http://127.0.0.1:8099/config.php' -UseBasicParsing -SkipHttpErrorCheck).StatusCode
     Check 'config.php закрыт' ($code -eq 403)
+    Invoke-WebRequest 'http://127.0.0.1:8099/admin/index.php' -Method Post -Body @{ action = 'login'; password = 'test-1' } -SessionVariable web | Out-Null
+    foreach ($p in 'index', 'update') { Check "админка: $p" ((Invoke-WebRequest "http://127.0.0.1:8099/admin/$p.php" -WebSession $web).Content.Contains('</html>')) }
 }
 function Uninstall {
     Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
@@ -33,9 +35,9 @@ function UpdateButton {
     $z = [IO.Compression.ZipFile]::Open($zip, 'Update')
     $z.GetEntry('VERSION').Delete()
     $w = [IO.StreamWriter]::new($z.CreateEntry('VERSION').Open()); $w.Write('99.0.0'); $w.Dispose(); $z.Dispose()
-    $asset = @{ name = 'kinoteka-web-99.0.0.zip'; browser_download_url = 'http://127.0.0.1:8098/kinoteka-web-99.0.0.zip'; digest = 'sha256:' + (Get-FileHash $zip).Hash.ToLower() }
-    @{ tag_name = 'v99.0.0'; html_url = 'http://127.0.0.1:8098/'; assets = @($asset) } | ConvertTo-Json -Depth 4 | Set-Content "$api\latest.json"
-    '<?php if (!str_ends_with($_SERVER["SCRIPT_NAME"], "/latest")) return false; readfile(__DIR__ . "/latest.json");' | Set-Content "$api\router.php"
+    $asset = @{ name = 'kinoteka-web-99.0.0.zip'; digest = 'sha256:' + (Get-FileHash $zip).Hash.ToLower() }
+    @{ tag_name = 'v99.0.0'; assets = @($asset) } | ConvertTo-Json -Depth 4 | Set-Content "$api\latest.json"
+    '<?php if ($_SERVER["REQUEST_URI"] === "/repos/PolosinEV/kinoteka/releases/latest") readfile(__DIR__ . "/latest.json"); elseif ($_SERVER["REQUEST_URI"] === "/PolosinEV/kinoteka/releases/download/v99.0.0/kinoteka-web-99.0.0.zip") readfile(__DIR__ . "/kinoteka-web-99.0.0.zip"); else http_response_code(404);' | Set-Content "$api\router.php"
     $php = "$app\php\php.exe"
     $env:KINOTEKA_API = 'http://127.0.0.1:8098'
     $servers = @(
