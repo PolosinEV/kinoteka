@@ -2,6 +2,8 @@
 
 [Русский](README.md)
 
+![Kinoteka on a TV, a computer and a phone](docs/images/en/hero.png)
+
 A home catalog of movies and series stored on your NAS: a website with an admin panel, and an app for Android TV and phones. The interface is available in English and Russian.
 
 | Folder | Contents |
@@ -12,6 +14,20 @@ A home catalog of movies and series stored on your NAS: a website with an admin 
 | `docs/` | Development and release notes (in Russian) |
 
 Downloads are on the [releases](https://github.com/PolosinEV/kinoteka/releases) page.
+
+## Screenshots
+
+| Catalog on the site | Series page |
+|---|---|
+| ![Catalog on the site](docs/images/en/site.png) | ![Series page](docs/images/en/card.png) |
+| **App on a TV** | **Admin panel** |
+| ![App on a TV](docs/images/en/tv.png) | ![Admin panel](docs/images/en/admin.png) |
+
+App on a phone:
+
+![App on a phone](docs/images/en/phone.png)
+
+The movies and posters in the screenshots are fictional.
 
 ## Install on Windows
 
