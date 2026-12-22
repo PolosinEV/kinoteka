@@ -50,8 +50,9 @@ function UpdateButton {
         $url = 'http://127.0.0.1:8097/admin'
         Invoke-WebRequest "$url/index.php" -Method Post -Body @{ action = 'login'; password = 'test-1' } -SessionVariable web | Out-Null
         $page = (Invoke-WebRequest "$url/update.php" -WebSession $web).Content
-        Check 'админка видит новую версию' ($page.Contains('99.0.0'))
         $csrf = [regex]::Match($page, 'name="csrf" value="([^"]+)"').Groups[1].Value
+        $page = (Invoke-WebRequest "$url/update.php" -Method Post -Body @{ csrf = $csrf; action = 'check' } -WebSession $web).Content
+        Check 'админка видит новую версию' ($page.Contains('99.0.0'))
         $page = (Invoke-WebRequest "$url/update.php" -Method Post -Body @{ csrf = $csrf; action = 'site' } -WebSession $web).Content
         $now = (Get-Content "$site\VERSION").Trim()
         if ($now -ne '99.0.0') { Write-Host ([regex]::Match($page, 'msg msg[^<]*').Value) }
