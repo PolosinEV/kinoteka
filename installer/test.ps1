@@ -23,12 +23,48 @@ function Uninstall {
     Check 'службы удалены' (-not (Get-Service KinotekaWeb, KinotekaDB -ErrorAction SilentlyContinue))
     if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 }
+# Обновление сайта кнопкой: копия сайта на отдельном порту и поддельный выпуск 99.0.0
+function UpdateButton {
+    $site = "$env:RUNNER_TEMP\button\site"; $api = "$env:RUNNER_TEMP\button\api"
+    New-Item -ItemType Directory -Force $api | Out-Null
+    Copy-Item "$app\www" $site -Recurse
+    $zip = "$api\kinoteka-web-99.0.0.zip"
+    Copy-Item "out/kinoteka-web-$version.zip" $zip
+    $z = [IO.Compression.ZipFile]::Open($zip, 'Update')
+    $z.GetEntry('VERSION').Delete()
+    $w = [IO.StreamWriter]::new($z.CreateEntry('VERSION').Open()); $w.Write('99.0.0'); $w.Dispose(); $z.Dispose()
+    $asset = @{ name = 'kinoteka-web-99.0.0.zip'; browser_download_url = 'http://127.0.0.1:8098/kinoteka-web-99.0.0.zip'; digest = 'sha256:' + (Get-FileHash $zip).Hash.ToLower() }
+    @{ tag_name = 'v99.0.0'; html_url = 'http://127.0.0.1:8098/'; assets = @($asset) } | ConvertTo-Json -Depth 4 | Set-Content "$api\latest.json"
+    '<?php if (!str_ends_with($_SERVER["SCRIPT_NAME"], "/latest")) return false; readfile(__DIR__ . "/latest.json");' | Set-Content "$api\router.php"
+    $php = "$app\php\php.exe"
+    $env:KINOTEKA_API = 'http://127.0.0.1:8098'
+    $servers = @(
+        Start-Process $php "-S 127.0.0.1:8098 -t `"$api`" `"$api\router.php`"" -PassThru
+        Start-Process $php "-S 127.0.0.1:8097 -t `"$site`"" -PassThru
+    )
+    try {
+        Start-Sleep 3
+        $config = (Get-FileHash "$site\config.php").Hash
+        $url = 'http://127.0.0.1:8097/admin'
+        Invoke-WebRequest "$url/index.php" -Method Post -Body @{ action = 'login'; password = 'test-1' } -SessionVariable web | Out-Null
+        $page = (Invoke-WebRequest "$url/update.php" -WebSession $web).Content
+        Check 'админка видит новую версию' ($page.Contains('99.0.0'))
+        $csrf = [regex]::Match($page, 'name="csrf" value="([^"]+)"').Groups[1].Value
+        $page = (Invoke-WebRequest "$url/update.php" -Method Post -Body @{ csrf = $csrf; action = 'site' } -WebSession $web).Content
+        $now = (Get-Content "$site\VERSION").Trim()
+        if ($now -ne '99.0.0') { Write-Host ([regex]::Match($page, 'msg msg[^<]*').Value) }
+        Check 'сайт обновился кнопкой' ($now -eq '99.0.0')
+        Check 'config.php сохранён' ((Get-FileHash "$site\config.php").Hash -eq $config)
+        Check 'копия базы и прежние файлы сохранены' ((Test-Path "$site\backups\*\base.json.gz") -and (Test-Path "$site\backups\*\site\VERSION"))
+    } finally { $servers | Stop-Process; Remove-Item Env:KINOTEKA_API }
+}
 $answers = '/NASHOST=192.168.1.10 /NASPATH=Movies /ADMINPASS=test-1 /PORT=8099 /SAMPLES=1'
 
 Write-Host '--- Чистая установка'
 Setup $new "$answers /LANG=en"
 Site 'home media library'
 Check 'версия' ((Get-Content "$app\www\VERSION").Trim() -eq $version)
+UpdateButton
 Uninstall
 
 # Предыдущий выпуск: последний опубликованный, кроме собираемого
