@@ -1,0 +1,23 @@
+# Личные настройки и ключи — никогда не публикуются
+web/config.php
+web/backups/
+*.jks
+*.keystore
+keystore.properties
+movies_list*.csv
+*.sql.gz
+*.json.gz
+/web/install/
+
+# Сборка
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/test/snapshots/
+android/local.properties
+installer/output/
+*.apk
+*.exe
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,105 @@
+# Проверка и сборка Кинотеки. При каждом изменении — проверка, при теге vX.Y.Z — ещё и черновик выпуска с файлами
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Проверка кода и приложение
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Версия и словари
+        run: |
+          V=$(cat web/VERSION)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then echo "Тег $GITHUB_REF_NAME не совпадает с web/VERSION: $V"; exit 1; fi
+          grep -q "^## $V " CHANGELOG.md || { echo "В CHANGELOG.md нет версии $V"; exit 1; }
+          find web installer tools -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tools/lang-check.php
+      # Ключ подписи хранится в секретах репозитория. Без него собирается неподписанный APK
+      - name: Ключ подписи
+        if: github.event_name != 'pull_request'
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE }}
+          PROPS: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > android/kinoteka.jks
+            echo "$PROPS" > android/keystore.properties
+          fi
+      - name: Сборка приложения
+        working-directory: android
+        run: sh ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: Архив сайта
+        run: |
+          V=$(cat web/VERSION); mkdir -p out web/download
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          if [ -f "$APK" ]; then cp "$APK" "out/kinoteka-$V.apk"; cp "$APK" "web/download/kinoteka-$V.apk"; fi
+          cp LICENSE web/LICENSE.txt
+          (cd web && zip -qr "../out/kinoteka-web-$V.zip" .)
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: site-and-app, path: out }
+
+  windows:
+    name: Установщик и проверка на Windows
+    needs: app
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: site-and-app, path: out }
+      - uses: actions/cache@v4
+        with: { path: installer/output/cache, key: "parts-${{ hashFiles('installer/build.ps1') }}" }
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe -OutFile inno.exe
+          if ((Get-FileHash inno.exe).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw 'Контрольная сумма Inno Setup не совпала' }
+          Start-Process ./inno.exe '/VERYSILENT /SUPPRESSMSGBOXES /ALLUSERS' -Wait
+      - name: Сборка
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force web/download | Out-Null
+          Copy-Item out/*.apk web/download/
+          Copy-Item LICENSE web/LICENSE.txt
+          installer/build.ps1
+          Copy-Item installer/output/*.exe out/
+      - name: Установка, обновление и удаление
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: installer/test.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-logs, path: 'C:\Program Files\Kinoteka\data\logs', if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: 'out/*.exe' }
+
+  release:
+    name: Черновик выпуска
+    if: github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, pattern: '{site-and-app,installer}', merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(cat web/VERSION)
+          test -f "out/kinoteka-$V.apk" || { echo 'APK не подписан: добавьте ключ в секреты'; exit 1; }
+          awk -v v="$V" '$1=="##"{on=($2==v);next} on' CHANGELOG.md > notes.md
+          gh release create "v$V" out/* --draft --title "Кинотека $V" --notes-file notes.md

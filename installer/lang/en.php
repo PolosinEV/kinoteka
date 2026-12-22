@@ -1,0 +1,42 @@
+<?php
+// Сообщения setup.php и примеры карточек на английском. Ключ — русский текст из кода
+return [
+    'Не удалось записать %s' => 'Could not write %s',
+    'Служба %s не остановилась. Перезагрузите компьютер и повторите.' => 'The %s service did not stop. Restart the computer and try again.',
+    'Не запустилась база данных. Подробности: %s' => 'The database did not start. Details: %s',
+    'Не запустился веб-сервер. Возможно, порт %s занят другой программой.' => 'The web server did not start. Port %s may be used by another program.',
+    'Не удалось создать папку %s' => 'Could not create the folder %s',
+    'Не удалось создать службу базы данных.' => 'Could not create the database service.',
+    'Не удалось создать службу веб-сервера.' => 'Could not create the web server service.',
+    'Не задан пароль админки.' => 'The admin password is not set.',
+    'Имя базы: только латинские буквы, цифры и подчёркивание.' => 'Database name: Latin letters, digits and underscores only.',
+    'Не задана папка медиатеки.' => 'The media library folder is not set.',
+    'Неверный порт сайта.' => 'Invalid site port.',
+    'Не удалось создать базу данных.' => 'Could not create the database.',
+    'В этой папке уже есть данные Кинотеки. Выберите другую папку.' => 'This folder already contains Kinoteka data. Choose another folder.',
+    'Неизвестная команда.' => 'Unknown command.',
+
+    'Примеры' => 'Samples',
+    'Это вымышленная карточка для знакомства с каталогом. Видеофайла на NAS нет, поэтому она не воспроизводится. Удалить её можно в админке.' =>
+        'This is a fictional title that shows how the catalog works. There is no video file on the NAS, so it cannot be played. You can delete it in the admin panel.',
+    'Последний рейс «Авроры»' => 'The Last Flight of Aurora',
+    'Последний рейс Авроры' => 'The Last Flight of Aurora',
+    'Пример фильма' => 'Sample movie',
+    'Экипаж пассажирского лайнера «Аврора» получает сигнал со станции, которую закрыли двадцать лет назад. До Земли остаётся один рейс, и он меняет курс.' =>
+        'The crew of the passenger liner Aurora picks up a signal from a station that was shut down twenty years ago. One flight away from Earth, the ship changes course.',
+    'Маяк на краю города' => 'The Lighthouse at the Edge of Town',
+    'Пример сериала' => 'Sample series',
+    'Смотрительница маяка каждую ночь записывает в журнал суда, которых нет ни в одном порту.' => 'Every night the lighthouse keeper logs ships that are not registered in any port.',
+    'Вымышленный Режиссёр' => 'Fictional Director',
+    'Первый Актёр' => 'First Actor',
+    'Вторая Актриса' => 'Second Actress',
+    'Третий Актёр' => 'Third Actor',
+    'СССР' => 'USSR',
+    'Сезон %s' => 'Season %s',
+    'Туман' => 'Fog',
+    'Чужой сигнал' => 'A Stranger’s Signal',
+    'Журнал' => 'The Logbook',
+    'Второй огонь' => 'The Second Light',
+    'Прилив' => 'High Tide',
+    'Утро' => 'Morning',
+];

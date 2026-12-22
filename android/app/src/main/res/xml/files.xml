@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="video" path="video/" />
+    <files-path name="video_in" path="video/" />
+    <cache-path name="update" path="update/" />
+</paths>

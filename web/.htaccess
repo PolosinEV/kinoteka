@@ -1,0 +1,10 @@
+DirectoryIndex index.php
+Options -Indexes
+AddType application/vnd.android.package-archive .apk
+<FilesMatch "^(config(\.sample)?\.php|VERSION)$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(lib|migrations|install|backups)/ - [F]
+</IfModule>

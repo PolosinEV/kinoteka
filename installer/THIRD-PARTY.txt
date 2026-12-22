@@ -1,0 +1,23 @@
+﻿Вместе с Кинотекой устанавливаются программы других разработчиков. Они не изменены.
+
+Apache HTTP Server 2.4.72 (сборка Apache Lounge)
+  Лицензия: Apache License 2.0, файл apache\LICENSE.txt
+  https://httpd.apache.org  https://www.apachelounge.com
+
+PHP 8.4.29
+  Лицензия: PHP License, файл php\license.txt
+  https://www.php.net
+
+MariaDB Server 11.8.10
+  Лицензия: GNU GPL версии 2, файл mariadb\COPYING
+  Исходный код: https://github.com/MariaDB/server/tree/mariadb-11.8.10
+  и https://downloads.mariadb.org/mariadb/11.8.10/
+
+Microsoft Visual C++ Redistributable
+  Условия: https://visualstudio.microsoft.com/license-terms/
+
+Набор корневых сертификатов Mozilla (www\lib\cacert.pem)
+  Лицензия: Mozilla Public License 2.0
+  https://curl.se/docs/caextract.html
+
+Установщик собран в Inno Setup: https://jrsoftware.org
