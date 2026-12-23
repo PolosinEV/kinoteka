@@ -21,13 +21,17 @@ function update_info(bool $force = false): array {
             [$code, $body, $err] = http_get((getenv('KINOTEKA_API') ?: 'https://api.github.com') . '/repos/' . UPDATE_REPO . '/releases/latest', ['Accept: application/vnd.github+json'], $force ? 20 : 4);
             $r = json_decode($body, true);
             if ($code !== 200 || !preg_match('/^v(\d+\.\d+\.\d+)$/', $r['tag_name'] ?? '', $m)) throw new RuntimeException($err ?: "HTTP $code");
-            $u = ['at' => time(), 'version' => $m[1], 'page' => $r['html_url']];
-            foreach ($r['assets'] as $a) {
-                if ($a['name'] === "kinoteka-web-$m[1].zip") $u += ['zip' => $a['browser_download_url'], 'sha' => (string)($a['digest'] ?? '')];
-                if ($a['name'] === "kinoteka-setup-$m[1].exe") $u += ['exe' => $a['browser_download_url']];
-            }
-        } catch (Throwable $e) { $u['error'] = $e->getMessage(); }
-        db()->prepare("REPLACE INTO meta (k, v) VALUES ('update', ?)")->execute([json_encode($u, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)]);
+            $u = ['at' => time(), 'version' => $m[1]];
+            foreach ($r['assets'] as $a) if ($a['name'] === "kinoteka-web-$m[1].zip") $u['sha'] = (string)($a['digest'] ?? '');
+        } catch (Throwable $e) { $u['error'] = mb_substr($e->getMessage(), 0, 150); }
+        db()->prepare("REPLACE INTO meta (k, v) VALUES ('update', ?)")->execute([json_encode($u, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]);
+    }
+    // адреса не хранятся: в поле meta.v помещается только 255 знаков
+    if ($u['version']) {
+        $repo = (getenv('KINOTEKA_API') ?: 'https://github.com') . '/' . UPDATE_REPO . '/releases';
+        $u['page'] = "$repo/tag/v$u[version]";
+        $u['exe'] = "$repo/download/v$u[version]/kinoteka-setup-$u[version].exe";
+        if (!empty($u['sha'])) $u['zip'] = "$repo/download/v$u[version]/kinoteka-web-$u[version].zip";
     }
     $u['new'] = $u['version'] && version_compare($u['version'], app_version(), '>');
     return $u;
