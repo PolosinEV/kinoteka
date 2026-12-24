@@ -1,6 +1,7 @@
 <?php
-// Автозаполнение карточки: Кинопоиск (kinopoiskapiunofficial.tech или kinopoisk.dev) и Википедия/Викиданные
+// Автозаполнение карточки: Википедия/Викиданные и источники, подключённые в настройках
 require_once __DIR__ . '/repo.php';
+require_once __DIR__ . '/source.php';
 
 function trim_desc(?string $t, int $n = 1100): string {
     $t = trim(preg_replace("/[ \t]+/u", ' ', (string)$t));
@@ -11,88 +12,11 @@ function trim_desc(?string $t, int $n = 1100): string {
     return $p > $n * 0.5 ? mb_substr($cut, 0, $p + 1) : $cut . '…';
 }
 
-function kp_available(): bool { return cfg('kp_api_key') !== ''; }
-
-function kp_type(string $t, bool $serial = false): string {
-    $t = strtoupper($t);
-    if ($t === 'MINI_SERIES' || $t === 'MINI-SERIES') return 'mini';
-    if (in_array($t, ['TV_SERIES', 'TV_SHOW', 'TV-SERIES', 'ANIMATED-SERIES', 'ANIME-SERIES']) || $serial) return 'series';
-    return 'movie';
-}
-
-// ---------- kinopoiskapiunofficial.tech ----------
-function kpu(string $path, array $q = []): array {
-    return http_json('https://kinopoiskapiunofficial.tech' . $path . ($q ? '?' . http_build_query($q) : ''), ['X-API-KEY: ' . cfg('kp_api_key')]);
-}
-
-// ---------- kinopoisk.dev ----------
-function kpd(string $path, array $q = []): array {
-    return http_json(rtrim(cfg('kp_dev_url'), '/') . $path . ($q ? '?' . http_build_query($q) : ''), ['X-API-KEY: ' . cfg('kp_api_key')]);
-}
-
-function kp_search(string $query): array {
-    $out = [];
-    if (cfg('kp_provider') === 'dev') {
-        $j = kpd('/v1.4/movie/search', ['query' => $query, 'page' => 1, 'limit' => 10]);
-        foreach ($j['docs'] ?? [] as $f) $out[] = [
-            'source' => 'kp', 'id' => (string)$f['id'], 'title' => $f['name'] ?? $f['alternativeName'] ?? '',
-            'orig' => $f['alternativeName'] ?? $f['enName'] ?? '', 'year' => $f['year'] ?? null,
-            'type' => kp_type($f['type'] ?? '', !empty($f['isSeries'])), 'poster' => $f['poster']['previewUrl'] ?? $f['poster']['url'] ?? null,
-        ];
-    } else {
-        $j = kpu('/api/v2.1/films/search-by-keyword', ['keyword' => $query, 'page' => 1]);
-        foreach ($j['films'] ?? [] as $f) $out[] = [
-            'source' => 'kp', 'id' => (string)$f['filmId'], 'title' => $f['nameRu'] ?? $f['nameEn'] ?? '',
-            'orig' => $f['nameEn'] ?? '', 'year' => is_numeric($f['year'] ?? null) ? (int)$f['year'] : null,
-            'type' => kp_type($f['type'] ?? ''), 'poster' => $f['posterUrlPreview'] ?? null,
-        ];
-    }
-    return $out;
-}
-
-function kp_get(string $id): array {
-    if (cfg('kp_provider') === 'dev') {
-        $f = kpd('/v1.4/movie/' . rawurlencode($id));
-        $dirs = []; $cast = [];
-        foreach ($f['persons'] ?? [] as $p) {
-            $n = $p['name'] ?: ($p['enName'] ?? '');
-            if (!$n) continue;
-            if (($p['enProfession'] ?? '') === 'director' && count($dirs) < 3) $dirs[] = $n;
-            if (($p['enProfession'] ?? '') === 'actor' && count($cast) < 8) $cast[] = $n;
-        }
-        $raw = array_map(fn($g) => $g['name'], $f['genres'] ?? []);
-        $desc = trim_desc($f['description'] ?? $f['shortDescription'] ?? '');
-        return [
-            'title' => $f['name'] ?? $f['alternativeName'] ?? '', 'orig' => $f['alternativeName'] ?? $f['enName'] ?? '',
-            'year' => $f['year'] ?? null, 'type' => kp_type($f['type'] ?? '', !empty($f['isSeries'])),
-            'description' => $desc, 'runtime' => $f['movieLength'] ?? $f['seriesLength'] ?? null,
-            'genres' => $raw, 'g' => norm_genres($raw, $desc), 'directors' => $dirs, 'cast' => $cast,
-            'countries' => array_map(fn($c) => $c['name'], $f['countries'] ?? []),
-            'kp' => (string)$f['id'], 'imdb' => $f['externalId']['imdb'] ?? '', 'wiki' => '',
-            'poster_url' => $f['poster']['url'] ?? $f['poster']['previewUrl'] ?? '',
-        ];
-    }
-    $f = kpu('/api/v2.2/films/' . rawurlencode($id));
-    $dirs = []; $cast = [];
-    try {
-        foreach (kpu('/api/v1/staff', ['filmId' => $id]) as $p) {
-            $n = $p['nameRu'] ?: ($p['nameEn'] ?? '');
-            if (!$n) continue;
-            if ($p['professionKey'] === 'DIRECTOR' && count($dirs) < 3) $dirs[] = $n;
-            if ($p['professionKey'] === 'ACTOR' && count($cast) < 8) $cast[] = $n;
-        }
-    } catch (Throwable $e) {}
-    $raw = array_map(fn($g) => $g['genre'], $f['genres'] ?? []);
-    $desc = trim_desc($f['description'] ?? $f['shortDescription'] ?? '');
-    return [
-        'title' => $f['nameRu'] ?? $f['nameOriginal'] ?? $f['nameEn'] ?? '', 'orig' => $f['nameOriginal'] ?? $f['nameEn'] ?? '',
-        'year' => $f['year'] ?? $f['startYear'] ?? null, 'type' => kp_type($f['type'] ?? '', !empty($f['serial'])),
-        'description' => $desc, 'runtime' => $f['filmLength'] ?? null,
-        'genres' => $raw, 'g' => norm_genres($raw, $desc), 'directors' => $dirs, 'cast' => $cast,
-        'countries' => array_map(fn($c) => $c['country'], $f['countries'] ?? []),
-        'kp' => (string)$f['kinopoiskId'], 'imdb' => $f['imdbId'] ?? '', 'wiki' => '',
-        'poster_url' => $f['posterUrl'] ?? $f['posterUrlPreview'] ?? '',
-    ];
+// Источник по умолчанию: подключённый для этого языка, иначе любой подключённый, иначе Википедия
+function default_source(): string {
+    $r = array_filter(sources(), fn($s) => source_ready($s['id']));
+    foreach ($r as $s) if (in_array(lang(), (array)($s['langs'] ?? []), true)) return $s['id'];
+    return array_key_first($r) ?? 'wiki';
 }
 
 // ---------- Википедия + Викиданные (без ключа) ----------
@@ -176,12 +100,12 @@ function wiki_get(string $title): array {
     return $res;
 }
 
-// Поиск по выбранному источнику: 'kp' или 'wiki'
+// Поиск по выбранному источнику: подключённый в настройках или 'wiki'
 function meta_search(string $source, string $q): array {
-    return $source === 'kp' ? kp_search($q) : wiki_search($q);
+    return isset(sources()[$source]) ? source_search(sources()[$source], $q) : wiki_search($q);
 }
-function meta_get(string $source, string $id): array {
-    return $source === 'kp' ? kp_get($id) : wiki_get($id);
+function meta_get(string $source, string $id, string $lang = ''): array {
+    return isset(sources()[$source]) ? source_get(sources()[$source], $id, $lang) : wiki_get($id);
 }
 
 // Скачать постер по ссылке и сохранить в базу
@@ -201,23 +125,85 @@ function apply_meta(string $id, array $m, bool $keepTitle = false): void {
     $cur = load_item($id);
     if (!$cur) return;
     $d = $cur;
-    foreach (['orig', 'description', 'runtime', 'kp', 'imdb', 'wiki'] as $k) if (!empty($m[$k])) $d[$k] = $m[$k];
+    foreach (['orig', 'description', 'runtime', 'kp', 'imdb', 'wiki', 'kp_rating', 'imdb_rating'] as $k) if (!empty($m[$k])) $d[$k] = $m[$k];
     if (!$keepTitle && !empty($m['title'])) $d['title'] = $m['title'];
     if (empty($d['year']) && !empty($m['year'])) $d['year'] = $m['year'];
     foreach (['g', 'genres', 'directors', 'cast', 'countries'] as $k) if (!empty($m[$k])) $d[$k] = $m[$k];
+    $d['tmdb'] = $m['tmdb'] ?? null; $d['tmdb_at'] = $m['tmdb_at'] ?? null;
+    if (array_key_exists('kp_rating', $m)) $d['rated_at'] = date('Y-m-d H:i:s');
     save_item($d, $id);
     if (!empty($m['poster_url'])) poster_from_url($id, $m['poster_url']);
 }
 
-// Автоматически найти фильм/сериал и заполнить карточку
+// Автоматически найти фильм/сериал и заполнить карточку. Если источник недоступен — из Википедии
 function autofill_item(string $id, array $data): bool {
-    $useKp = kp_available();
-    $source = $useKp ? 'kp' : 'wiki';
-    $q = $useKp ? $data['title'] : $data['title'] . ($data['year'] ? ' ' . $data['year'] : '') . ' ' . t($data['type'] === 'movie' ? 'фильм' : 'сериал');
+    static $down = false;
+    $source = $down ? 'wiki' : default_source();
+    try { return autofill_from($source, $id, $data); }
+    catch (RuntimeException $e) {
+        if ($source === 'wiki' || $e->getCode() !== 0) throw $e;
+        $down = true;
+        return autofill_from('wiki', $id, $data);
+    }
+}
+function autofill_from(string $source, string $id, array $data): bool {
+    $q = $source !== 'wiki' ? $data['title'] : $data['title'] . ($data['year'] ? ' ' . $data['year'] : '') . ' ' . t($data['type'] === 'movie' ? 'фильм' : 'сериал');
     $res = meta_search($source, $q);
     if (!$res) return false;
+    // в источниках тип известен точно: фильм не подставляем вместо сериала
+    if ($source !== 'wiki') usort($res, fn($a, $b) => (($a['type'] === 'movie') !== ($data['type'] === 'movie')) <=> (($b['type'] === 'movie') !== ($data['type'] === 'movie')));
     $best = $res[0];
     if (!empty($data['year'])) foreach ($res as $r) if ($r['year'] && abs($r['year'] - $data['year']) <= 1) { $best = $r; break; }
     apply_meta($id, meta_get($source, $best['id']));
     return true;
+}
+
+// ---------- Рейтинги ----------
+const RATE_DUE = '(kp IS NOT NULL OR imdb IS NOT NULL) AND (rated_at IS NULL OR rated_at < NOW() - INTERVAL 1 DAY)';
+
+// Подключённый источник, который умеет отдавать рейтинги (или обновлять карточки: $what = 'refresh')
+function source_with(string $what): ?array {
+    foreach (sources() as $s) if (!empty($s[$what]) && source_ready($s['id'])) return $s;
+    return null;
+}
+
+// Рейтинги одной карточки по ID Кинопоиска или IMDb
+function source_ratings(array $s, ?string $kp, ?string $imdb): ?array {
+    $by = $kp && isset($s['ratings']['by_kp']) ? 'by_kp' : 'by_imdb';
+    if (!isset($s['ratings'][$by]) || ($by === 'by_imdb' && !$imdb)) return null;
+    $j = source_call($s, $s['ratings'][$by], ['kp' => $kp, 'imdb' => $imdb]);
+    if ($by === 'by_imdb') $j = source_path($j, $s['ratings']['imdb_item']);
+    $r = is_array($j) ? source_item($s['get']['fields'], $j) : null;
+    return $r && ($by === 'by_kp' || ($r['imdb'] ?? '') === $imdb) ? $r : null;
+}
+
+// Обновить рейтинги у нескольких карточек. Возвращает, сколько ещё осталось. Дата изменения карточки не меняется,
+// иначе приложение заново скачало бы постеры
+function ratings_step(int $n = 5): int {
+    if (!$s = source_with('ratings')) return 0;
+    $pdo = db();
+    $up = $pdo->prepare('UPDATE items SET kp = COALESCE(kp, ?), imdb = COALESCE(imdb, ?), kp_rating = COALESCE(?, kp_rating), imdb_rating = COALESCE(?, imdb_rating), rated_at = NOW(), updated_at = updated_at WHERE id = ?');
+    foreach ($pdo->query('SELECT id, kp, imdb FROM items WHERE ' . RATE_DUE . " ORDER BY rated_at IS NOT NULL, rated_at, id LIMIT $n")->fetchAll() as $i) {
+        $r = null;
+        try { $r = source_ratings($s, $i['kp'], $i['imdb']); }
+        catch (RuntimeException $e) { if (!in_array($e->getCode(), [400, 404])) throw $e; } // нет такого ID — пропускаем
+        $up->execute([($r['kp'] ?? '') ?: null, ($r['imdb'] ?? '') ?: null, rating_val($r['kp_rating'] ?? null), rating_val($r['imdb_rating'] ?? null), $i['id']]);
+    }
+    return (int)$pdo->query('SELECT COUNT(*) FROM items WHERE ' . RATE_DUE)->fetchColumn();
+}
+
+// Обновить несколько карточек, следующих за $after, каждую на её языке. Нужно источникам, которые запрещают хранить данные
+// без обновления. Возвращает последний id или null, если карточки кончились
+function refresh_step(string $after, array &$errors, int $n = 3): ?string {
+    if (!$s = source_with('refresh')) return null;
+    $st = db()->prepare("SELECT id, title, tmdb FROM items WHERE tmdb IS NOT NULL AND id > ? ORDER BY id LIMIT $n");
+    $st->execute([$after]);
+    $last = null;
+    foreach ($st->fetchAll() as $i) {
+        $last = $i['id'];
+        $p = strrpos($i['tmdb'], '/');
+        try { apply_meta($i['id'], source_get($s, substr($i['tmdb'], 0, $p), substr($i['tmdb'], $p + 1)), true); }
+        catch (RuntimeException $e) { if ($e->getCode() !== 404) throw $e; $errors[] = $i['title']; }
+    }
+    return $last;
 }

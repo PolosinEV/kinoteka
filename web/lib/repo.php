@@ -108,6 +108,12 @@ function load_item(string $id): ?array {
     return $d;
 }
 
+// Рейтинг от 0,1 до 10 или null
+function rating_val($v): ?float {
+    $r = round((float)str_replace(',', '.', (string)$v), 1);
+    return $r > 0 && $r <= 10 ? $r : null;
+}
+
 // Сохранить основные поля карточки. $d — массив полей, $oldId — id существующей карточки или null
 function save_item(array $d, ?string $oldId = null): string {
     $pdo = db();
@@ -126,6 +132,11 @@ function save_item(array $d, ?string $oldId = null): string {
         'wiki' => trim($d['wiki'] ?? '') ?: null,
         'kp' => trim($d['kp'] ?? '') ?: null,
         'imdb' => trim($d['imdb'] ?? '') ?: null,
+        'kp_rating' => rating_val($d['kp_rating'] ?? null),
+        'imdb_rating' => rating_val($d['imdb_rating'] ?? null),
+        'rated_at' => $d['rated_at'] ?? null,
+        'tmdb' => trim($d['tmdb'] ?? '') ?: null,
+        'tmdb_at' => trim($d['tmdb_at'] ?? '') ?: null,
         'wide' => !empty($d['wide']) ? 1 : 0,
         'size' => (int)($d['size'] ?? 0),
         'files' => (int)($d['files'] ?? 0),
@@ -218,13 +229,13 @@ function http_get(string $url, array $headers = [], int $timeout = 20): array {
     return [$code, $body === false ? '' : $body, $body === false ? 'request failed' : ''];
 }
 
-function http_json(string $url, array $headers = []): array {
+function http_json(string $url, array $headers = [], int $timeout = 20): array {
     for ($try = 0; ; $try++) {
-        [$code, $body, $err] = http_get($url, array_merge(['Accept: application/json'], $headers));
+        [$code, $body, $err] = http_get($url, array_merge(['Accept: application/json'], $headers), $timeout);
         if ($code !== 429 || $try >= 3) break;
         sleep(2 + 3 * $try); // слишком много запросов — ждём и повторяем
     }
-    if ($code !== 200) throw new RuntimeException("HTTP $code" . ($err ? " ($err)" : '') . ' — ' . mb_substr(strip_tags($body), 0, 200));
+    if ($code !== 200) throw new RuntimeException("HTTP $code" . ($err ? " ($err)" : '') . ' — ' . mb_substr(strip_tags($body), 0, 200), $code);
     $j = json_decode($body, true);
     if (!is_array($j)) throw new RuntimeException(t('Некорректный ответ сервера'));
     return $j;

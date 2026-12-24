@@ -206,7 +206,7 @@ function write_site_config(array $a): void {
     global $WWW;
     $s = file_get_contents($WWW . '\\config.sample.php');
     $set = ['lang' => LANG, 'db_port' => DB_PORT, 'db_name' => $a['db'], 'db_pass' => bin2hex(random_bytes(16)),
-        'admin_password' => $a['admin'], 'kp_api_key' => $a['kpkey'] ?? '', 'nas_root' => $a['root']];
+        'admin_password' => $a['admin'], 'nas_root' => $a['root']];
     foreach ($set as $k => $v) {
         $s = preg_replace_callback("/^(\\s*'$k'\\s*=>\\s*).*,\\s*$/m", fn($m) => $m[1] . var_export($v, true) . ",\n", $s, 1, $n);
         if ($n !== 1) throw new RuntimeException("В config.sample.php нет строки $k");

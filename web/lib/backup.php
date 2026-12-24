@@ -2,8 +2,10 @@
 // Резервная копия всей базы вместе с постерами в одном файле .json.gz
 // Строки файла: заголовок, затем для каждой таблицы список колонок и её записи, в конце — число записей.
 require_once __DIR__ . '/migrate.php';
+require_once __DIR__ . '/source.php';
 
-// Порядок важен: сначала таблицы, на которые ссылаются остальные
+// Порядок важен: сначала таблицы, на которые ссылаются остальные. Из таблицы settings берём только источники:
+// ключи API и адрес папки в копию не входят
 const BACKUP_TABLES = ['collections', 'items', 'posters', 'genres', 'item_genres', 'people', 'item_people',
     'countries', 'item_countries', 'seasons', 'episodes', 'item_collections', 'favorites', 'history', 'meta'];
 
@@ -38,6 +40,10 @@ function backup_create(string $file): void {
             }
             foreach ($pdo->query("SELECT * FROM `$t`" . ($t === 'meta' ? " WHERE k <> 'schema'" : ''), PDO::FETCH_NUM) as $r) { $put($r); $n++; }
         }
+        if (in_array('settings', $have, true)) {
+            $put(['table' => 'settings', 'columns' => ['k', 'v']]);
+            foreach ($pdo->query("SELECT k, v FROM settings WHERE k LIKE 'source\\_%' ORDER BY k", PDO::FETCH_NUM) as $r) { $put($r); $n++; }
+        }
         $put(['end' => $n]);
     } finally {
         $pdo->exec('ROLLBACK');
@@ -64,12 +70,17 @@ function backup_restore(string $file): array {
             if (isset($r['end'])) { $end = $r['end']; break; }
             if (isset($r['table'])) {
                 $table = $r['table']; $cols = $r['columns'];
+                if ($table === 'settings') { // источники, которые уже есть на сайте, не трогаем: они могут быть новее
+                    $st = $pdo->prepare('INSERT IGNORE INTO settings (k, v) VALUES (?, ?)'); $data = null;
+                    continue;
+                }
                 if (!in_array($table, BACKUP_TABLES, true) || array_diff($cols, backup_columns($table))) throw new RuntimeException(t('Неизвестные данные в копии: %s', $table));
                 $st = $pdo->prepare("INSERT INTO `$table` (`" . implode('`,`', $cols) . '`) VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')');
                 $data = $table === 'posters' ? array_search('data', $cols, true) : null;
                 continue;
             }
             if (!$st) throw new RuntimeException(t('Файл копии повреждён.'));
+            if ($table === 'settings' && ($r[0] ?? '') !== 'source_' . source_parse((string)($r[1] ?? ''))['id']) throw new RuntimeException(t('Файл копии повреждён.'));
             if ($data !== null) $r[$data] = base64_decode($r[$data]);
             $st->execute($r); $n++;
         }

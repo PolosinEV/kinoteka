@@ -18,14 +18,9 @@ return [
     // Admin panel password (/admin/). While it is empty, nobody can sign in.
     'admin_password' => '',
 
-    // Кинопоиск. Провайдер: 'unofficial' — ключ на https://kinopoiskapiunofficial.tech, 'dev' — kinopoisk.dev (poiskkino.dev)
-    // Kinopoisk, a Russian movie database (optional): provider and API key. Wikipedia works without a key
-    'kp_provider' => 'unofficial',
-    'kp_api_key'  => '',
-    // Адрес API для провайдера 'dev' (если сервис сменит домен — поменяйте здесь) / API address for the 'dev' provider
-    'kp_dev_url'  => 'https://api.kinopoisk.dev',
-
-    // Корень медиатеки на NAS, как в movies_list.csv. Обратные косые черты удваиваются: \\NAS\Movies
+    // Папка с фильмами. Её проще указать при установке или в админке, раздел «Настройки»; адрес из админки главнее
+    // Media folder. Easier to set during setup or in the admin panel, Settings; the address entered there takes priority
+    // Корень медиатеки на NAS, как в movies_list.csv. Обратные косые черты удваиваются: '\\\\NAS\\Movies'
     // Media library root on the NAS, as in movies_list.csv. Backslashes are doubled
-    'nas_root' => '\\\\NAS\\Movies',
+    'nas_root' => '',
 ];

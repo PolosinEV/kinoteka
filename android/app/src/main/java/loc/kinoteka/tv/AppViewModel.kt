@@ -30,7 +30,7 @@ sealed interface Screen {
 }
 
 enum class Tab(private val ru: String) { All("Всё"), Fav("Избранное"), Movies("Фильмы"), Series("Сериалы"), Mini("Мини-сериалы"), Collections("Коллекции"); val title get() = t(ru) }
-enum class Sort(private val ru: String) { Title("по названию"), Year("по году"), Added("новые на NAS"); val title get() = t(ru) }
+enum class Sort(private val ru: String) { Title("по названию"), Year("по году"), Added("новые на NAS"), Kp("по рейтингу Кинопоиска"), Imdb("по рейтингу IMDb"); val title get() = t(ru) }
 
 /** Следующая серия, которая запустится сама */
 data class NextUp(val item: Item, val season: Int, val episode: Episode)

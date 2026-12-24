@@ -43,8 +43,9 @@ ob_start();
 if ($id === null):
     $rows = $pdo->query('SELECT c.id, c.name, (SELECT COUNT(*) FROM items i WHERE i.collection_id = c.id OR i.studio_id = c.id
         OR EXISTS (SELECT 1 FROM item_collections x WHERE x.item_id = i.id AND x.collection_id = c.id)) AS n FROM collections c ORDER BY c.name COLLATE utf8mb4_unicode_ci')->fetchAll(); ?>
-<div class="head"><div><h1><?= t('Коллекции') ?></h1><p class="sub"><?= t('Всего %s. Пустые на сайте не показываются.', count($rows)) ?></p></div>
+<div class="head"><div><h1><?= t('Каталог') ?></h1><p class="sub"><?= t('Всего %s. Пустые на сайте не показываются.', count($rows)) ?></p></div>
   <a class="btn btn--primary" href="collections.php?id=0">+ <?= t('Новая коллекция') ?></a></div>
+<?= tabs() ?>
 <?= flash() ?>
 <div class="table">
 <?php foreach ($rows as $r): ?>

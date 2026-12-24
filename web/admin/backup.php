@@ -35,16 +35,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $head = backup_restore($f);
         bump();
         $n = db()->query('SELECT COUNT(*) FROM items')->fetchColumn();
-        flash(t('База восстановлена из копии от %s. Карточек: %s.', $head['created'], $n));
+        flash(t('База восстановлена из копии от %s. Карточек: %s.', $head['created'], $n) . (array_filter(array_keys(sources()), fn($k) => !source_ready($k)) ? ' ' . t('Введите ключи источников в настройках.') : ''));
     } catch (Throwable $e) { flash(t('База не изменена.') . ' ' . $e->getMessage(), 'err'); }
     header('Location: backup.php'); exit;
 }
 ob_start(); ?>
-<div class="head"><div><h1><?= t('Бэкап') ?></h1><p class="sub"><?= t('Карточки, постеры, коллекции и избранное в одном файле') ?></p></div></div>
+<div class="head"><div><h1><?= t('Настройки') ?></h1><p class="sub"><?= t('Карточки, постеры, коллекции, избранное и источники в одном файле') ?></p></div></div>
+<?= tabs() ?>
 <?= flash() ?>
 <section class="card">
   <h2><?= t('Скачать копию') ?></h2>
-  <p><?= t('Храните файл не на том же диске, где работает сайт. Настройки из config.php в копию не входят.') ?></p>
+  <p><?= t('Храните файл не на том же диске, где работает сайт. Источники данных входят в копию без ключей. Ключи и настройки из config.php в неё не входят.') ?></p>
   <a class="btn btn--primary" href="backup.php?download=1"><?= t('Скачать копию базы') ?></a>
 </section>
 <form method="post" enctype="multipart/form-data" class="card"<?= ask(t('Заменить все текущие данные содержимым копии?')) ?>>

@@ -37,7 +37,9 @@
    "files": 1,
    "added": "2026-12-01",
    "path": "\\\\NAS\\Movies\\Звезда над портом",
-   "file": "\\\\NAS\\Movies\\Звезда над портом.mkv"
+   "file": "\\\\NAS\\Movies\\Звезда над портом.mkv",
+   "rating_kp": 6.1,
+   "rating_imdb": 5.9
   },
   {
    "id": "demo-1",
@@ -75,7 +77,9 @@
    "files": 1,
    "added": "2026-12-01",
    "path": "\\\\NAS\\Movies\\Тихий перрон",
-   "file": "\\\\NAS\\Movies\\Тихий перрон.mkv"
+   "file": "\\\\NAS\\Movies\\Тихий перрон.mkv",
+   "rating_kp": 6.8,
+   "rating_imdb": 7.0
   },
   {
    "id": "demo-2",
@@ -196,7 +200,9 @@
      ]
     }
    ],
-   "eps": 12
+   "eps": 12,
+   "rating_kp": 7.5,
+   "rating_imdb": 8.1
   },
   {
    "id": "demo-3",
@@ -271,7 +277,9 @@
    "files": 1,
    "added": "2026-12-01",
    "path": "\\\\NAS\\Movies\\Северный ветер",
-   "file": "\\\\NAS\\Movies\\Северный ветер.mkv"
+   "file": "\\\\NAS\\Movies\\Северный ветер.mkv",
+   "rating_kp": 8.9,
+   "rating_imdb": 7.2
   },
   {
    "id": "demo-5",
@@ -352,7 +360,9 @@
      ]
     }
    ],
-   "eps": 6
+   "eps": 6,
+   "rating_kp": 6.6,
+   "rating_imdb": 8.3
   },
   {
    "id": "demo-6",
@@ -389,7 +399,9 @@
    "files": 1,
    "added": "2026-12-01",
    "path": "\\\\NAS\\Movies\\Полночный трамвай",
-   "file": "\\\\NAS\\Movies\\Полночный трамвай.mkv"
+   "file": "\\\\NAS\\Movies\\Полночный трамвай.mkv",
+   "rating_kp": 7.3,
+   "rating_imdb": 6.3
   },
   {
    "id": "demo-7",
@@ -548,7 +560,9 @@
    "files": 1,
    "added": "2026-12-01",
    "path": "\\\\NAS\\Movies\\Стеклянный лес",
-   "file": "\\\\NAS\\Movies\\Стеклянный лес.mkv"
+   "file": "\\\\NAS\\Movies\\Стеклянный лес.mkv",
+   "rating_kp": 8.7,
+   "rating_imdb": 8.5
   },
   {
    "id": "demo-9",
@@ -586,7 +600,9 @@
    "files": 1,
    "added": "2026-12-01",
    "path": "\\\\NAS\\Movies\\Дорога домой",
-   "file": "\\\\NAS\\Movies\\Дорога домой.mkv"
+   "file": "\\\\NAS\\Movies\\Дорога домой.mkv",
+   "rating_kp": 6.4,
+   "rating_imdb": 6.5
   },
   {
    "id": "demo-10",
@@ -623,7 +639,9 @@
    "files": 1,
    "added": "2026-12-01",
    "path": "\\\\NAS\\Movies\\Старый проектор",
-   "file": "\\\\NAS\\Movies\\Старый проектор.mkv"
+   "file": "\\\\NAS\\Movies\\Старый проектор.mkv",
+   "rating_kp": 7.1,
+   "rating_imdb": 7.6
   },
   {
    "id": "demo-11",

@@ -69,6 +69,8 @@ fun DetailScreen(vm: AppViewModel, cat: Catalog, item: Item) {
                         item.year?.let { Tag(it.toString()) }
                         fmtRuntime(item.runtime).takeIf { it.isNotEmpty() }?.let { Tag(it) }
                         if (item.type != "movie" && item.eps > 0) Tag("${item.seasons.size} ${tn(item.seasons.size, "сез.|сез.|сез.")} · ${item.eps} ${tn(item.eps, "сер.|сер.|сер.")}")
+                        item.kp?.let { Tag("${t("Кинопоиск")} ${fmtRating(it)}") }
+                        item.imdb?.let { Tag("IMDb ${fmtRating(it)}") }
                         fmtSize(item.size).takeIf { it.isNotEmpty() }?.let { Tag(it) }
                     }
                 }

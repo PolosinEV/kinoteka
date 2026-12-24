@@ -17,7 +17,7 @@ function Site($title) {
     $code = (Invoke-WebRequest 'http://127.0.0.1:8099/config.php' -UseBasicParsing -SkipHttpErrorCheck).StatusCode
     Check 'config.php закрыт' ($code -eq 403)
     Invoke-WebRequest 'http://127.0.0.1:8099/admin/index.php' -Method Post -Body @{ action = 'login'; password = 'test-1' } -SessionVariable web | Out-Null
-    foreach ($p in 'index', 'update') { Check "админка: $p" ((Invoke-WebRequest "http://127.0.0.1:8099/admin/$p.php" -WebSession $web).Content.Contains('</html>')) }
+    foreach ($p in 'index', 'settings', 'update') { Check "админка: $p" ((Invoke-WebRequest "http://127.0.0.1:8099/admin/$p.php" -WebSession $web).Content.Contains('</html>')) }
 }
 function Uninstall {
     Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait

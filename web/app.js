@@ -67,6 +67,9 @@
   const decades = [...new Set(DATA.map(d => decadeOf(d.year)))].sort((a, b) => b - a);
   el.decade.innerHTML += decades.map(d => `<option value="${d}">${t('%s-е', d)}</option>`).join('');
 
+  // сортировка по рейтингу нужна, когда рейтинги есть
+  for (const k of ['kp', 'imdb']) if (!DATA.some(d => d['rating_' + k])) el.sort.querySelector(`[value=${k}]`).remove();
+
   // ---------- filtering
   function filtered(ignoreTab) {
     const q = norm(st.q);
@@ -95,7 +98,9 @@
       new: (a, b) => b.year - a.year || a.title.localeCompare(b.title, LANG),
       old: (a, b) => a.year - b.year || a.title.localeCompare(b.title, LANG),
       added: (a, b) => b.added.localeCompare(a.added) || a.title.localeCompare(b.title, LANG),
-      size: (a, b) => b.size - a.size
+      size: (a, b) => b.size - a.size,
+      kp: (a, b) => (b.rating_kp || 0) - (a.rating_kp || 0) || a.title.localeCompare(b.title, LANG),
+      imdb: (a, b) => (b.rating_imdb || 0) - (a.rating_imdb || 0) || a.title.localeCompare(b.title, LANG)
     }[s];
     list.sort(words.length && s === 'title' ? (a, b) => b._score - a._score || cmp(a, b) : cmp);
     return list;
@@ -127,10 +132,17 @@
     if (st.tab === 'fav') render(); else renderCounts();
     toast(on ? t('Добавлено в избранное') : t('Убрано из избранного'));
   }
+  // Рейтинг на постере: выбранный в сортировке, иначе Кинопоиск на русском и IMDb на других языках
+  const fmtRating = r => r.toFixed(1).replace('.', DEC);
+  function rating(d) {
+    const kp = d.rating_kp && [t('КП'), d.rating_kp], im = d.rating_imdb && ['IMDb', d.rating_imdb];
+    const r = st.sort === 'imdb' ? im : st.sort === 'kp' ? kp : LANG === 'ru' ? kp || im : im || kp;
+    return r ? `<span class="poster__rate">${r[0]} <b>${fmtRating(r[1])}</b></span>` : '';
+  }
   function cardHTML(d, small) {
     const badge = d.type !== 'movie' ? `<span class="badge badge--${d.type}">${TYPE[d.type]}</span>` : '';
-    return `<div class="cell"><button class="card" data-id="${esc(d.id)}" aria-label="${esc(d.title)}, ${d.year}">
-      <div class="poster${d.wide ? ' poster--wide' : ''}">${d.poster ? `<img src="${esc(d.poster)}" alt="" loading="lazy" decoding="async">` : `<div class="noposter"><span>${esc(d.title)}</span></div>`}${badge}${small ? '' : `<span class="poster__meta">${fmtSize(d.size)}</span>`}</div>
+    return `<div class="cell"><button class="card" data-id="${esc(d.id)}" aria-label="${esc(d.title)}${d.year ? `, ${d.year}` : ''}">
+      <div class="poster${d.wide ? ' poster--wide' : ''}">${d.poster ? `<img src="${esc(d.poster)}" alt="" loading="lazy" decoding="async">` : `<div class="noposter"><span>${esc(d.title)}</span></div>`}${badge}${rating(d)}${small ? '' : `<span class="poster__meta">${fmtSize(d.size)}</span>`}</div>
       <div class="card__title">${esc(d.title)}</div>
       <div class="card__sub">${esc(cardSub(d))}</div>
     </button>${small ? '' : favBtn(d, 'fav')}</div>`;
@@ -236,7 +248,7 @@
           ${links.length ? `<div class="d__links">${links.join('')}</div>` : ''}
         </div>
         <div class="d__main">
-          <div class="d__kicker"><span class="pill pill--${d.type}">${TYPE[d.type]}</span><span>${d.year}</span>${d.runtime && d.type === 'movie' ? `<span>· ${fmtRuntime(d.runtime)}</span>` : ''}${d.type !== 'movie' && d.runtime ? `<span>· ${t('серия ~%s мин', d.runtime)}</span>` : ''}</div>
+          <div class="d__kicker"><span class="pill pill--${d.type}">${TYPE[d.type]}</span>${d.year ? `<span>${d.year}</span>` : ''}${d.runtime && d.type === 'movie' ? `<span>· ${fmtRuntime(d.runtime)}</span>` : ''}${d.type !== 'movie' && d.runtime ? `<span>· ${t('серия ~%s мин', d.runtime)}</span>` : ''}${d.rating_kp ? `<span class="rate">${t('Кинопоиск')} <b>${fmtRating(d.rating_kp)}</b></span>` : ''}${d.rating_imdb ? `<span class="rate">IMDb <b>${fmtRating(d.rating_imdb)}</b></span>` : ''}</div>
           <h2 class="d__title" id="d-title">${esc(d.title)}</h2>
           ${d.orig && norm(d.orig) !== norm(d.title) ? `<p class="d__orig">${esc(d.orig)}</p>` : ''}
           ${favBtn(d, 'btn btn--ghost btn--sm d__fav')}

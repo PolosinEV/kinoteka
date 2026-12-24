@@ -24,6 +24,7 @@ function catalog_items(PDO $pdo): array {
             'genres' => [], 'directors' => [], 'cast' => [], 'countries' => [], 'g' => [],
             'runtime' => $r['runtime'] !== null ? (int)$r['runtime'] : null,
             'desc' => $r['description'], 'wiki' => $r['wiki'], 'kp' => $r['kp'], 'imdb' => $r['imdb'],
+            'rating_kp' => isset($r['kp_rating']) ? (float)$r['kp_rating'] : null, 'rating_imdb' => isset($r['imdb_rating']) ? (float)$r['imdb_rating'] : null,
             'poster' => $r['has_poster'] ? 'poster.php?id=' . rawurlencode($r['id']) . '&v=' . strtotime($r['updated_at']) : null,
             'wide' => (bool)$r['wide'], 'size' => (int)$r['size'], 'files' => (int)$r['files'],
             'added' => $r['added'], 'path' => $r['path'],

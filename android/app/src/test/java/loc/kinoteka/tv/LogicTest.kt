@@ -29,6 +29,19 @@ class LogicTest {
         l.reset("m"); assertNull(l.resumeOf(film))
     }
 
+    @Test fun ratings() {
+        testLang("ru")
+        val list = listOf(film, film.copy(id = "a", kp = 7.1, imdb = 8.0), film.copy(id = "b", kp = 8.5))
+        assertEquals(listOf("b", "a", "m"), loc.kinoteka.tv.ui.filterItems(list, Tab.All, null, Sort.Kp).map { it.id })
+        assertEquals("a", loc.kinoteka.tv.ui.filterItems(list, Tab.All, null, Sort.Imdb).first().id)
+        assertEquals("КП" to 7.1, list[1].rating()); assertNull(film.rating()); assertNull(list[2].rating(Sort.Imdb))
+        assertEquals("8,5", fmtRating(8.5))
+        val c = parseCatalog("""{"items":[{"id":"1","rating_kp":7.9,"rating_imdb":null},{"id":"2"}]}""").items
+        assertEquals("", parseCatalog("""{"items":[]}""").credits); assertEquals("TMDB", parseCatalog("""{"credits":"TMDB","items":[]}""").credits)
+        assertEquals(7.9, c[0].kp!!, 0.0); assertNull(c[0].imdb); assertNull(c[1].kp)
+        testLang("en"); assertEquals("IMDb" to 8.0, list[1].rating()); testLang("ru")
+    }
+
     @Test fun languages() {
         testLang("en")
         assertEquals(listOf("ru", "en"), Lang.all.keys.toList())

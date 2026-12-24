@@ -1,5 +1,5 @@
 ﻿; Установщик Кинотеки для Windows. Сборка: build.ps1 (он скачивает компоненты в output\stage и запускает Inno Setup)
-; Тихая установка: kinoteka-setup-X.Y.Z.exe /VERYSILENT /NASHOST=192.168.1.10 /NASPATH=Movies /ADMINPASS=пароль [/DB=kinoteka] [/PORT=80] [/KPKEY=ключ] [/SAMPLES=1] [/LANG=en]
+; Тихая установка: kinoteka-setup-X.Y.Z.exe /VERYSILENT /NASHOST=192.168.1.10 /NASPATH=Movies /ADMINPASS=пароль [/DB=kinoteka] [/PORT=80] [/SAMPLES=1] [/LANG=en]
 #define Version Trim(FileRead(FileOpen("..\web\VERSION")))
 
 [Setup]
@@ -82,9 +82,8 @@ Type: dirifempty; Name: "{app}"
 
 [Code]
 var
-  NasPage, SitePage, KeyPage, PassPage: TInputQueryWizardPage;
+  NasPage, SitePage, PassPage: TInputQueryWizardPage;
   SamplesPage: TInputOptionWizardPage;
-  KeyLink: TNewStaticText;
   SiteUrl: String;
   SetupFailed: Boolean;
 
@@ -92,12 +91,6 @@ var
 function IsUpdate: Boolean;
 begin
   Result := FileExists(AddBackslash(WizardDirValue) + 'www\config.php') and DirExists(AddBackslash(WizardDirValue) + 'data\mysql\mysql');
-end;
-
-procedure OpenKeySite(Sender: TObject);
-var Code: Integer;
-begin
-  ShellExecAsOriginalUser('open', 'https://kinopoiskapiunofficial.tech', '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 procedure InitializeWizard;
@@ -116,20 +109,7 @@ begin
   SitePage.Values[0] := ExpandConstant('{param:DB|kinoteka}');
   SitePage.Values[1] := ExpandConstant('{param:PORT|80}');
 
-  KeyPage := CreateInputQueryPage(SitePage.ID, CustomMessage('KeyTitle'), CustomMessage('KeySub'),
-    CustomMessage('KeyText'));
-  KeyPage.Add(CustomMessage('KeyLabel'), False);
-  KeyPage.Values[0] := ExpandConstant('{param:KPKEY|}');
-  KeyLink := TNewStaticText.Create(KeyPage);
-  KeyLink.Parent := KeyPage.Surface;
-  KeyLink.Caption := 'kinopoiskapiunofficial.tech';
-  KeyLink.Cursor := crHand;
-  KeyLink.Font.Color := $B06000;
-  KeyLink.Font.Style := [fsUnderline];
-  KeyLink.Top := KeyPage.Edits[0].Top + KeyPage.Edits[0].Height + ScaleY(12);
-  KeyLink.OnClick := @OpenKeySite;
-
-  PassPage := CreateInputQueryPage(KeyPage.ID, CustomMessage('PassTitle'), CustomMessage('PassSub'),
+  PassPage := CreateInputQueryPage(SitePage.ID, CustomMessage('PassTitle'), CustomMessage('PassSub'),
     CustomMessage('PassText'));
   PassPage.Add(CustomMessage('PassLabel'), True);
   PassPage.Add(CustomMessage('PassAgain'), True);
@@ -145,7 +125,7 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := IsUpdate and ((PageID = NasPage.ID) or (PageID = SitePage.ID) or (PageID = KeyPage.ID) or (PageID = PassPage.ID) or (PageID = SamplesPage.ID));
+  Result := IsUpdate and ((PageID = NasPage.ID) or (PageID = SitePage.ID) or (PageID = PassPage.ID) or (PageID = SamplesPage.ID));
 end;
 
 { \\NAS\папка из двух полей. Второе поле можно вставить целиком: \\NAS\Movies }
@@ -311,7 +291,7 @@ begin
     WizardForm.StatusLabel.Caption := CustomMessage('StInstall');
     SaveStringsToUTF8File(ExpandConstant('{tmp}\answers.txt'), [
       'root=' + MediaRoot, 'db=' + Trim(SitePage.Values[0]), 'port=' + Trim(SitePage.Values[1]),
-      'kpkey=' + Trim(KeyPage.Values[0]), 'admin=' + PassPage.Values[0], 'samples=' + IntToStr(SamplesPage.SelectedValueIndex)], False);
+      'admin=' + PassPage.Values[0], 'samples=' + IntToStr(SamplesPage.SelectedValueIndex)], False);
     Mode := 'install "' + ExpandConstant('{tmp}\answers.txt') + '"';
   end;
   Code := RunSetup(Mode + ' "' + ExpandConstant('{tmp}\result.txt') + '"');
@@ -339,7 +319,7 @@ begin
   end else begin
     WizardForm.FinishedLabel.Caption := CustomMessage('DoneText') + #13#10#13#10 +
       CustomMessage('DoneUrl') + #13#10 + SiteUrl + #13#10#13#10 +
-      CustomMessage('DoneIp');
+      CustomMessage('DoneIp') + #13#10#13#10 + CustomMessage('DoneSources');
     WizardForm.FinishedLabel.AdjustHeight;
     WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(12);
   end;

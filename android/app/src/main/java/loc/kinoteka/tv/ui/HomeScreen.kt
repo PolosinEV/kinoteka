@@ -35,6 +35,7 @@ import loc.kinoteka.tv.Tab
 import loc.kinoteka.tv.data.Catalog
 import loc.kinoteka.tv.data.Item
 import loc.kinoteka.tv.data.Resume
+import loc.kinoteka.tv.data.fmtRating
 import loc.kinoteka.tv.data.fmtRuntime
 import loc.kinoteka.tv.data.fmtTime
 
@@ -52,6 +53,8 @@ fun filterItems(items: List<Item>, tab: Tab, genre: String?, sort: Sort, favs: S
     return when (sort) {
         Sort.Title -> list.sortedBy { it.title.lowercase().replace('ё', 'е') }
         Sort.Year -> list.sortedWith(compareByDescending<Item> { it.year ?: 0 }.thenBy { it.title })
+        Sort.Kp -> list.sortedWith(compareByDescending<Item> { it.kp ?: 0.0 }.thenBy { it.title })
+        Sort.Imdb -> list.sortedWith(compareByDescending<Item> { it.imdb ?: 0.0 }.thenBy { it.title })
         Sort.Added -> list.sortedWith(compareByDescending<Item> { it.added }.thenBy { it.title })
     }
 }
@@ -117,6 +120,7 @@ fun InfoPanel(item: Item?, base: String, count: Int, subtitle: String) {
                         item.year?.toString(), item.typeName,
                         fmtRuntime(item.runtime).ifEmpty { null },
                         if (item.type != "movie" && item.eps > 0) "${item.eps} ${tn(item.eps, "сер.|сер.|сер.")}" else null,
+                        item.kp?.let { "${t("Кинопоиск")} ${fmtRating(it)}" }, item.imdb?.let { "IMDb ${fmtRating(it)}" },
                         item.countries.take(2).joinToString(", ").ifEmpty { null },
                         item.mainGenres.take(3).joinToString(", ") { t(it) }.lowercase().ifEmpty { null },
                     ).joinToString("  ·  ")
@@ -142,6 +146,8 @@ fun HomeScreen(vm: AppViewModel, cat: Catalog) {
         filterItems(cat.items, vm.tab, null, Sort.Title, favs).flatMap { it.mainGenres }
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
     }
+    // сортировка по рейтингу нужна, когда рейтинги есть
+    val sorts = remember(cat) { Sort.entries.filter { s -> when (s) { Sort.Kp -> cat.items.any { it.kp != null }; Sort.Imdb -> cat.items.any { it.imdb != null }; else -> true } } }
     var focused by remember { mutableStateOf<Item?>(null) }
     val gridState = vm.homeGrid
     LaunchedEffect(vm.tab, vm.genre, vm.sort) { if (vm.restoreFocus == null) gridState.scrollToItem(0) }
@@ -153,7 +159,7 @@ fun HomeScreen(vm: AppViewModel, cat: Catalog) {
             contentPadding = PaddingValues(horizontal = padH, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item { Pill(t("Сортировка: %s", vm.sort.title), selected = true) { vm.sort = Sort.entries[(vm.sort.ordinal + 1) % Sort.entries.size] } }
+            item { Pill(t("Сортировка: %s", vm.sort.title), selected = true) { vm.sort = sorts[(sorts.indexOf(vm.sort) + 1) % sorts.size] } }
             item { Pill(t("Все жанры"), selected = vm.genre == null) { vm.genre = null } }
             items(genres) { g -> Pill(t(g), selected = vm.genre == g) { vm.genre = if (vm.genre == g) null else g } }
         }
@@ -227,7 +233,7 @@ fun PosterGrid(
         items(items.size, key = { items[it].id }) { index ->
             val item = items[index]
             val fr = remember { FocusRequester() }
-            PosterCard(item, base, null, focusRequester = fr, onFocus = onFocus) {
+            PosterCard(item, base, null, focusRequester = fr, sort = vm.sort, onFocus = onFocus) {
                 vm.restoreFocus = item.id
                 vm.open(Screen.Detail(item.id))
             }

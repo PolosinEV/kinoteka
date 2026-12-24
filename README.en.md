@@ -33,10 +33,10 @@ The movies and posters in the screenshots are fictional.
 
 For a computer that has no web server yet. Requires 64-bit Windows 10 (1703) or later.
 
-1. Run `kinoteka-setup-X.Y.Z.exe`, choose the language and answer the questions: NAS address, library folder, database name, admin password. The Kinopoisk key is optional.
+1. Run `kinoteka-setup-X.Y.Z.exe`, choose the language and answer the questions: NAS address, library folder, database name, admin password.
 2. Choose an empty catalog or two samples.
 3. The last page shows the site address for your TV and phone.
-4. Sign in to the admin panel and upload your file list under “CSV import”.
+4. Sign in to the admin panel and upload your file list under “Import”.
 
 To update, run the new installer over the old version. Your data and settings are kept.
 
@@ -45,19 +45,29 @@ To update, run the new installer over the old version. Your data and settings ar
 Requires PHP 8 with `pdo_mysql`, MySQL or MariaDB, and Apache with `.htaccess` enabled. XAMPP works.
 
 1. Copy the contents of `web/` to the site folder.
-2. Copy `config.sample.php` to `config.php`. Set the database access, the admin password, the library root and `'lang' => 'en'`.
-3. Open `http://your-site/install.php` and click “Install”.
-4. Sign in at `http://your-site/admin/` and upload your file list under “CSV import”. The PowerShell command that creates it is shown there.
+2. Copy `config.sample.php` to `config.php`. Set the database access, the admin password and `'lang' => 'en'`.
+3. Open `http://your-site/install.php`, enter the media folder and click “Install”.
+4. Sign in at `http://your-site/admin/` and upload your file list under “Import”. The PowerShell command that creates it is shown there.
 
 The site is made for a home network. Do not expose it to the internet.
 
 ## Features
 
-- Titles are filled in from Wikipedia, or from Kinopoisk (in Russian, needs a free API key).
-- Collections, favorites, and full backup with posters in one file.
+- Titles are filled in from Wikipedia and from sources you connect.
+- Ratings on posters, in titles and in sorting, if a connected source provides them.
+- File lists from one or several NAS; episodes mixed in with movies are grouped into series.
+- Collections, favorites, and full backup with posters and sources (without keys) in one file.
 - Watch history shared between the TV and the phone: continue from the same place.
 - Playback in VLC or MX Player, one episode or until the end of the season.
 - Downloads from the NAS for offline viewing.
+
+## Data sources
+
+Wikipedia works out of the box and needs no key. No other sources are included. You can add them yourself: Settings → “Add source”, choose a `.json` file and enter a key if the source needs one. The file contains no program code; the format is described in [docs/development.md](docs/development.md#файл-источника) (in Russian).
+
+Sources and keys are stored in the database and kept during updates. Backups include sources without their keys. Each source has its own terms of use, and whoever connects it is responsible for following them.
+
+A title is stored in one language: the one selected when it was filled in.
 
 ## Updates
 

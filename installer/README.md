@@ -37,4 +37,4 @@
 kinoteka-setup-1.7.0.exe /VERYSILENT /NASHOST=192.168.1.10 /NASPATH=Movies /ADMINPASS=пароль
 ```
 
-Необязательно: `/DB=kinoteka`, `/PORT=80`, `/KPKEY=ключ`, `/SAMPLES=1`, `/DIR="D:\Kinoteka"`, `/LANG=ru` или `/LANG=en`. Без `/LANG` берётся язык Windows. При обновлении достаточно `/VERYSILENT`. Код возврата 0 — успешно.
+Необязательно: `/DB=kinoteka`, `/PORT=80`, `/SAMPLES=1`, `/DIR="D:\Kinoteka"`, `/LANG=ru` или `/LANG=en`. Без `/LANG` берётся язык Windows. При обновлении достаточно `/VERYSILENT`. Код возврата 0 — успешно.

@@ -106,6 +106,9 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .badge--series{background:rgba(232,87,42,.92);color:#fff}
 .badge--mini{background:rgba(242,193,78,.94);color:#2a1d0e}
 .poster__meta{position:absolute;right:8px;bottom:8px;font:500 11px/1 var(--font-body);padding:5px 7px;border-radius:6px;background:rgba(20,15,12,.72);color:#e9dccb}
+.poster__rate{position:absolute;left:8px;bottom:8px;font:500 11px/1 var(--font-body);padding:5px 7px;border-radius:6px;background:rgba(20,15,12,.78);color:#e9dccb}
+.poster__rate b,.d__kicker .rate b{color:var(--r3);font-weight:700}
+.d__kicker .rate{padding:3px 9px;border-radius:6px;background:#2a221d;color:#e9dccb;font-size:13px}
 .noposter{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:16px 16px 40px;background:
   linear-gradient(180deg,transparent 0 46%,rgba(0,0,0,.25)),
   repeating-linear-gradient(180deg,var(--r1) 0 10px,var(--r2) 10px 20px,var(--r3) 20px 30px,transparent 30px 100%) 0 26%/100% 120px no-repeat,

@@ -60,15 +60,67 @@ function fmt_size($b): string {
     return max(1, round($b / 1e6)) . ' ' . t('МБ');
 }
 
+// Поле «Папка с фильмами» в настройках и на странице импорта
+function root_field(string $value, string $button): string {
+    return '<input type="hidden" name="action" value="root"><div class="fill__bar"><input type="search" name="root" required autocomplete="off" spellcheck="false" value="' . h($value) . '" placeholder="\\\\192.168.1.10\\Movies" aria-label="' . t('Папка с фильмами') . '"><button class="btn btn--primary">' . $button . '</button></div>
+      <p class="hint">' . t('Адрес, по которому папка открывается в проводнике Windows: %s, %s или %s.', '\\\\192.168.1.10\\Movies', '\\\\NAS\\Movies', 'D:\\Movies') . '</p>';
+}
+
+// Значок в шапке, подсказка появляется при наведении
+function icon(string $path): string { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $path . '"/></svg>'; }
+
+// Разделы меню и страницы в них. Новая страница добавляется строкой в нужный раздел
+function sections(): array {
+    return [
+        [t('Каталог'), ['index.php' => t('Карточки'), 'collections.php' => t('Коллекции')], ['edit.php']],
+        [t('Импорт'), ['import.php' => t('Импорт CSV')], []],
+        [t('Настройки'), ['settings.php' => t('Папка и источники'), 'backup.php' => t('Бэкап'), 'update.php' => t('О программе')], []],
+    ];
+}
+
+// Ссылки меню или вкладок: [адрес, текст, открыта ли сейчас]
+function nav_links(array $links): string {
+    return implode('', array_map(fn($l) => '<a href="' . $l[0] . '"' . ($l[2] ? ' aria-current="page"' : '') . '>' . $l[1] . '</a>', $links));
+}
+
+// Вкладки текущего раздела, ставятся под заголовком страницы
+function tabs(): string {
+    $cur = basename($_SERVER['SCRIPT_NAME']);
+    foreach (sections() as [$name, $pages]) if (isset($pages[$cur]))
+        return '<nav class="tabs" aria-label="' . $name . '">' . nav_links(array_map(fn($f, $n) => [$f, $n, $f === $cur], array_keys($pages), $pages)) . '</nav>';
+    return '';
+}
+
+// Вопрос при смене адреса: та же папка или другая. $go — продолжить импорт после ответа
+function move_form(string $old, string $new, bool $go = false): string {
+    return '<form method="post" class="card">' . csrf_field() . '<input type="hidden" name="action" value="root"><input type="hidden" name="old" value="' . h($old) . '"><input type="hidden" name="root" value="' . h($new) . '">' . ($go ? '<input type="hidden" name="go" value="1">' : '') . '
+      <h2>' . t('Это та же папка?') . '</h2>
+      <p>' . t('Прежний адрес: %s, карточек с ним: %s. Новый адрес: %s.', '<b>' . h($old) . '</b>', cards_under($old), '<b>' . h($new) . '</b>') . '</p>
+      <p>' . t('Если папка та же, замените адрес в карточках. Иначе при импорте фильмы добавятся второй раз. Описания, постеры, избранное и история просмотра сохранятся.') . '</p>
+      <p>' . t('Если это другая папка, например на втором NAS, прежние карточки останутся без изменений.') . '</p>
+      <p class="hint"><a href="backup.php?download=1">' . t('Скачать копию базы') . '</a> ' . t('(на случай, если захотите вернуть всё как было)') . '</p>
+      <div class="form__foot" style="flex-wrap:wrap"><button class="btn btn--primary" name="same" value="1">' . t('Та же, заменить адрес') . '</button><button class="btn" name="same" value="0">' . t('Это другая папка') . '</button><a class="btn" href="' . basename($_SERVER['SCRIPT_NAME']) . '">' . t('Отмена') . '</a></div></form>';
+}
+
+// Сохранить адрес после ответа на вопрос. Возвращает, в скольких карточках он заменён
+function root_apply(): int {
+    $new = nas_root_clean((string)($_POST['root'] ?? '')); $old = (string)($_POST['old'] ?? '');
+    $n = !empty($_POST['same']) && root_question($old, $new) ? move_root($old, $new) : 0;
+    nas_root_save($new); bump();
+    return $n;
+}
+
 function layout(string $title, string $body, bool $nav = true): void {
     $cur = basename($_SERVER['SCRIPT_NAME']);
-    $link = fn($href, $text) => '<a href="' . $href . '"' . ($cur === $href ? ' aria-current="page"' : '') . '>' . $text . '</a>';
+    $menu = nav_links(array_map(fn($s) => [array_key_first($s[1]), $s[0], isset($s[1][$cur]) || in_array($cur, $s[2])], sections()));
+    $icons = '<div class="icons"><a href="../" target="_blank" aria-label="' . t('Открыть сайт') . '" data-tip="' . t('Открыть сайт') . '">' . icon('M14 4h6v6M20 4l-9 9M18 14v6H4V6h6') . '</a>'
+        . '<span data-tip="' . t('Язык') . '">' . icon('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18') . lang_select() . '</span>'
+        . '<a href="logout.php" aria-label="' . t('Выход') . '" data-tip="' . t('Выход') . '">' . icon('M10 4H4v16h6M15 8l4 4-4 4M19 12H9') . '</a></div>';
     echo '<!doctype html><html lang="' . lang() . '" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>' . h($title) . ' — ' . t('Кинотека') . '</title>
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="admin.css?v=' . rawurlencode(app_version()) . '"><meta name="csrf" content="' . csrf() . '"></head><body>
     <header class="top"><div class="top__inner"><a class="brand" href="index.php"><span class="brand__stripes"><i></i><i></i><i></i></span><span>' . t('Кинотека') . '</span><small>' . t('админка') . '</small></a>'
-    . ($nav ? '<nav>' . $link('index.php', t('Карточки')) . '<a href="edit.php"' . ($cur === 'edit.php' && !isset($_GET['id']) ? ' aria-current="page"' : '') . '>' . t('Новая карточка') . '</a>' . $link('collections.php', t('Коллекции')) . $link('import.php', t('Импорт CSV')) . $link('backup.php', t('Бэкап')) . $link('update.php', t('О программе')) . '<a href="../" target="_blank">' . t('Открыть сайт') . '</a><a href="logout.php">' . t('Выход') . '</a></nav>' : '')
-    . lang_select() . '</div></header><main class="wrap">' . lang_js() . '<script src="../lang.js?v=' . rawurlencode(app_version()) . '"></script>' . $body . '</main></body></html>';
+    . ($nav ? '<nav class="menu" aria-label="' . t('Меню') . '">' . $menu . '</nav>' . $icons : lang_select()) . '</div></header><main class="wrap">' . lang_js() . '<script src="../lang.js?v=' . rawurlencode(app_version()) . '"></script>' . $body . '</main></body></html>';
 }

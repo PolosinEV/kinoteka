@@ -181,5 +181,9 @@
   "Мини-сериалы": "Miniseries",
   "по названию": "by title",
   "по году": "by year",
-  "новые на NAS": "newest on the NAS"
+  "новые на NAS": "newest on the NAS",
+  "КП": "KP",
+  "Кинопоиск": "Kinopoisk",
+  "по рейтингу Кинопоиска": "by Kinopoisk rating",
+  "по рейтингу IMDb": "by IMDb rating"
 }

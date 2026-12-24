@@ -40,6 +40,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import coil.compose.AsyncImage
+import loc.kinoteka.tv.Sort
+import loc.kinoteka.tv.data.fmtRating
 import loc.kinoteka.tv.data.t
 import loc.kinoteka.tv.data.Item
 
@@ -181,6 +183,7 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
     focusRequester: FocusRequester? = null,
+    sort: Sort? = null,
     onFocus: (Item) -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -205,6 +208,13 @@ fun PosterCard(
                     style = T.label.copy(fontSize = 9.sp, color = K.ink),
                     modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
                         .clip(RoundedCornerShape(4.dp)).background(K.r3).padding(horizontal = 5.dp, vertical = 2.dp),
+                )
+            }
+            item.rating(sort)?.let { (name, r) ->
+                Text(
+                    "$name ${fmtRating(r)}", style = T.label.copy(fontSize = 10.sp, color = K.r3),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp)).background(K.ink.copy(alpha = .8f)).padding(horizontal = 5.dp, vertical = 2.dp),
                 )
             }
         }

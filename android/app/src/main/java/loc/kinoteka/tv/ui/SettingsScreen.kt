@@ -131,6 +131,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
             }
             item { Text(t("Кинотека для Android TV и телефонов · версия %s", BuildConfig.VERSION_NAME), style = T.small.copy(color = K.faint)) }
+            vm.catalog?.credits?.takeIf { it.isNotBlank() }?.let { item { Text(it, style = T.small.copy(color = K.faint)) } }
         }
     }
     LaunchedEffect(Unit) { if (vm.isTv) runCatching { fr.requestFocus() } }

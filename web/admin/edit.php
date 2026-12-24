@@ -20,6 +20,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['size_gb']) && $_POST['size_gb'] !== '') $d['size'] = (int)round((float)str_replace(',', '.', $_POST['size_gb']) * 1e9);
     if (isset($_POST['files']) && $_POST['files'] !== '') $d['files'] = (int)$_POST['files'];
     if ($item && $item['size'] && isset($_POST['size_gb']) && abs($d['size'] - $item['size']) < 0.006 * 1e9) $d['size'] = $item['size'];
+    // рейтинги запрашивали для этих же ID — повторно не нужно
+    if ($item && trim($d['kp'] ?? '') === (string)$item['kp'] && trim($d['imdb'] ?? '') === (string)$item['imdb']) $d['rated_at'] = $item['rated_at'];
     $pdo->beginTransaction();
     $newId = save_item($d, $item['id'] ?? null);
     // сезоны и серии
@@ -51,11 +53,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $d = $item ?? ['type' => 'movie', 'title' => '', 'orig' => '', 'year' => '', 'collections' => [], 'studio' => '', 'runtime' => '', 'description' => '',
-    'wiki' => '', 'kp' => '', 'imdb' => '', 'wide' => 0, 'size' => 0, 'files' => 0, 'added' => date('Y-m-d'), 'path' => '', 'file' => '',
+    'wiki' => '', 'kp' => '', 'imdb' => '', 'kp_rating' => '', 'imdb_rating' => '', 'tmdb' => '', 'tmdb_at' => '', 'wide' => 0, 'size' => 0, 'files' => 0, 'added' => date('Y-m-d'), 'path' => '', 'file' => '',
     'g' => [], 'genres' => [], 'directors' => [], 'cast' => [], 'countries' => [], 'seasons' => [], 'has_poster' => false, 'updated_at' => ''];
 $colls = $pdo->query("SELECT name FROM collections ORDER BY name")->fetchAll(PDO::FETCH_COLUMN);
 $extraG = array_diff($d['g'], array_keys(MAIN_GENRES));
-$kpOk = kp_available();
+$src = default_source(); $srcs = array_unique([$src, ...array_keys(sources()), 'wiki']);
+$byId = current(array_filter(sources(), fn($s) => ($s['id_field'] ?? '') === 'kp' && source_ready($s['id']))); // источник с ID Кинопоиска
+$hide = fn(...$f) => sources() || array_filter($f, fn($k) => !empty($d[$k])) ? '' : ' hidden'; // без источников эти поля пустые и не нужны
 $v = fn($k) => h($d[$k] ?? '');
 ob_start(); ?>
 <div class="head">
@@ -69,14 +73,13 @@ ob_start(); ?>
   <h2><?= t('Заполнить автоматически') ?></h2>
   <div class="fill__bar">
     <select id="src">
-      <option value="kp"<?= $kpOk ? ' selected' : ' disabled' ?>><?= t('Кинопоиск') ?><?= $kpOk ? '' : ' (' . t('нет ключа API') . ')' ?></option>
-      <option value="wiki"<?= $kpOk ? '' : ' selected' ?>><?= t('Википедия') ?></option>
+      <?php foreach ($srcs as $s) { $ok = $s === 'wiki' || source_ready($s); echo '<option value="' . $s . '"' . ($ok ? '' : ' disabled') . '>' . h(source_name($s)) . ($ok ? '' : ' (' . t('нет ключа API') . ')') . '</option>'; } ?>
     </select>
     <input id="fq" type="search" value="<?= h(trim(($d['title'] ?? '') . ' ' . ($d['year'] ?? ''))) ?>" placeholder="<?= t('Название и год') ?>">
     <button class="btn btn--primary" type="button" id="fbtn"><?= t('Найти') ?></button>
-    <?php if ($kpOk): ?><button class="btn" type="button" id="kpid" title="<?= t('Загрузить по ID Кинопоиска из поля ниже') ?>"><?= t('По ID Кинопоиска') ?></button><?php endif; ?>
+    <?php if ($byId): ?><button class="btn" type="button" id="kpid" data-source="<?= h($byId['id']) ?>" title="<?= t('Загрузить по ID Кинопоиска из поля ниже') ?>"><?= t('По ID Кинопоиска') ?></button><?php endif; ?>
   </div>
-  <p class="hint"><?= t('Найденные данные подставятся в форму. Проверьте их и нажмите «Сохранить».') . ($kpOk ? '' : ' ' . t('Чтобы искать на Кинопоиске, впишите ключ API в config.php (kp_api_key).')) ?></p>
+  <p class="hint"><?= t('Найденные данные подставятся в форму. Проверьте их и нажмите «Сохранить».') . ' <a href="settings.php">' . t('Добавить источник') . '</a>' ?></p>
   <div id="fres" class="fres"></div>
 </section>
 
@@ -115,12 +118,17 @@ ob_start(); ?>
       <label><?= t('В ролях') ?><textarea name="cast" id="f_cast" rows="2"><?= h(implode(', ', $d['cast'])) ?></textarea></label>
       <label><?= t('Страны') ?><input name="countries" id="f_countries" value="<?= h(implode(', ', $d['countries'])) ?>"></label>
       <div class="cols3">
-        <label><?= t('ID Кинопоиска') ?><input name="kp" id="f_kp" value="<?= $v('kp') ?>"></label>
-        <label>IMDb (tt…)<input name="imdb" id="f_imdb" value="<?= $v('imdb') ?>"></label>
+        <label<?= $hide('kp') ?>><?= t('ID Кинопоиска') ?><input name="kp" id="f_kp" value="<?= $v('kp') ?>"></label>
+        <label<?= $hide('imdb') ?>>IMDb (tt…)<input name="imdb" id="f_imdb" value="<?= $v('imdb') ?>"></label>
         <label><?= t('Википедия') ?><input name="wiki" id="f_wiki" type="url" value="<?= $v('wiki') ?>"></label>
       </div>
+      <div class="cols3"<?= $hide('kp_rating', 'imdb_rating') ?>>
+        <label><?= t('Рейтинг Кинопоиска') ?><input type="number" name="kp_rating" id="f_kp_rating" min="0" max="10" step="0.1" value="<?= $v('kp_rating') ?>"></label>
+        <label><?= t('Рейтинг IMDb') ?><input type="number" name="imdb_rating" id="f_imdb_rating" min="0" max="10" step="0.1" value="<?= $v('imdb_rating') ?>"></label>
+      </div>
+      <input type="hidden" name="tmdb" id="f_tmdb" value="<?= $v('tmdb') ?>"><input type="hidden" name="tmdb_at" id="f_tmdb_at" value="<?= $v('tmdb_at') ?>">
       <h3><?= t('Файлы на NAS') ?></h3>
-      <label><?= t('Папка') ?><input name="path" value="<?= $v('path') ?>" placeholder="<?= h(cfg('nas_root')) ?>\..."></label>
+      <label><?= t('Папка') ?><input name="path" value="<?= $v('path') ?>" placeholder="<?= h(nas_root() ?: '\\\\192.168.1.10\\Movies') ?>\..."></label>
       <label><?= t('Файл (для фильма из одного файла)') ?><input name="file" value="<?= $v('file') ?>"></label>
       <div class="cols3">
         <label><?= t('Размер, ГБ') ?><input name="size_gb" value="<?= $d['size'] ? h(number_format($d['size'] / 1e9, 2, '.', '')) : '' ?>"></label>

@@ -33,6 +33,10 @@
     try {
       const { item: m } = await call({ a: 'get', source, id });
       const set = (f, v) => { if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)) $('#f_' + f).value = Array.isArray(v) ? v.join(', ') : v; };
+      // другой фильм — прежние рейтинги не подходят
+      if (['kp', 'imdb'].some(f => m[f] && m[f] !== $('#f_' + f).value.trim())) ['kp_rating', 'imdb_rating'].forEach(f => $('#f_' + f).value = '');
+      ['tmdb', 'tmdb_at'].forEach(f => $('#f_' + f).value = m[f] || '');
+      ['kp_rating', 'imdb_rating'].forEach(f => { if (m[f]) $('#f_' + f).value = (+m[f]).toFixed(1); });
       ['title', 'orig', 'year', 'runtime', 'description', 'kp', 'imdb', 'wiki', 'genres', 'directors', 'cast', 'countries'].forEach(f => set(f, m[f]));
       if (m.type && !$('#f_type').dataset.touched) $('#f_type').value = m.type;
       if (m.g?.length) document.querySelectorAll('#gchips input').forEach(c => c.checked = m.g.includes(c.value));
@@ -52,6 +56,6 @@
   });
   $('#fbtn').addEventListener('click', search);
   $('#fq').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(); } });
-  $('#kpid')?.addEventListener('click', () => { const id = $('#f_kp').value.trim(); if (id) load('kp', id); else alert(t('Сначала укажите ID Кинопоиска')); });
+  $('#kpid')?.addEventListener('click', e => { const id = $('#f_kp').value.trim(); if (id) load(e.target.dataset.source, id); else alert(t('Сначала укажите ID Кинопоиска')); });
   $('#f_type').addEventListener('change', e => e.target.dataset.touched = 1);
 })();

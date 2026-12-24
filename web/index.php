@@ -1,9 +1,12 @@
 <?php
 require __DIR__ . '/lib/migrate.php';
 require __DIR__ . '/lib/sync.php';
+require_once __DIR__ . '/lib/source.php';
 if (!is_file(__DIR__ . '/config.php')) { header('Location: install.php'); exit; }
 $ver = rawurlencode(app_version());
 try { $pending = (bool)pending_migrations(); } catch (Throwable $e) { $pending = false; }
+try { $credits = source_credits(); } catch (Throwable $e) { $credits = ''; }
+try { $root = nas_root(); } catch (Throwable $e) { $root = ''; }
 $apk = app_latest(); // самый новый файл download/kinoteka-X.Y.Z.apk
 ?>
 <!doctype html>
@@ -50,7 +53,7 @@ $apk = app_latest(); // самый новый файл download/kinoteka-X.Y.Z.a
 <?php endif; ?>
   <section class="hero" aria-label="<?= t('Сводка') ?>">
     <div class="hero__text">
-      <p class="eyebrow"><?= htmlspecialchars((string)cfg('nas_root', ''), ENT_QUOTES, 'UTF-8') ?></p>
+      <p class="eyebrow"><?= htmlspecialchars($root, ENT_QUOTES, 'UTF-8') ?></p>
       <h1 class="hero__title"><?= t('Домашняя медиатека') ?></h1>
       <p class="hero__stats" id="stats"></p>
     </div>
@@ -78,6 +81,8 @@ $apk = app_latest(); // самый новый файл download/kinoteka-X.Y.Z.a
           <option value="old"><?= t('Сначала старые') ?></option>
           <option value="added"><?= t('Недавно добавленные') ?></option>
           <option value="size"><?= t('По размеру') ?></option>
+          <option value="kp"><?= t('По рейтингу Кинопоиска') ?></option>
+          <option value="imdb"><?= t('По рейтингу IMDb') ?></option>
         </select>
       </label>
     </div>
@@ -97,7 +102,7 @@ $apk = app_latest(); // самый новый файл download/kinoteka-X.Y.Z.a
 <?php if ($apk): ?>  <p><a href="<?= $apk['file'] ?>" download><?= t('Скачать приложение для Android TV, телефона и планшета') ?></a>, <?= t('версия %s', $apk['version']) ?>, <?= round($apk['size'] / 1e6) ?> <?= t('МБ') ?>.</p>
 <?php endif; ?>
   <p><?= t('Описания и постеры:') ?> <a href="https://<?= lang() ?>.wikipedia.org" target="_blank" rel="noopener"><?= t('Википедия') ?></a>, <a href="https://www.wikidata.org" target="_blank" rel="noopener"><?= t('Викиданные') ?></a>. <?= t('Каталог собран') ?> <span id="built"></span>, <?= t('версия %s', htmlspecialchars(app_version())) ?>.</p>
-</footer>
+<?= $credits ?></footer>
 
 <div class="modal" id="modal" hidden>
   <div class="modal__backdrop" data-close></div>

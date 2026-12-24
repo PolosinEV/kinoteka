@@ -3,6 +3,7 @@
 require_once __DIR__ . '/repo.php';
 
 const VID_RX = '/\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|iso|mpg|mpeg|webm|flv|vob)$/i';
+const SERIES_RX = '/^(tv ?series|series|сериалы|tv)$/iu'; // папка, внутри которой лежат сериалы
 const JUNK_RX = '/\b(web-?dl(?:rip)?|webrip|bdrip(?:-avc)?|bd-?remux|dvdrip|satrip|hdtv|hdrip|bluray|blu-ray|\d{3,4}p|x26[45]|h\.?26[45]|hevc|avc|aac|ac3|flac|dts(?:-hd)?|ddp?5\.1|lostfilm|rus|eng|subs?|nf|amzn|itunes)\b/i';
 
 function stem(string $n): string { return preg_replace(VID_RX, '', $n); }
@@ -20,7 +21,7 @@ function clean_title(string $s): string {
 // «Название (2001)» → [Название, 2001]
 function title_year(string $name): array {
     $s = stem($name);
-    if (preg_match('/^(?:\d+\.?\s+)?(.+?)\s*\((\d{4})\)\s*$/u', $s, $m)) return [trim($m[1]), (int)$m[2]];
+    if (preg_match('/^(?:\d+\.\s+)?(.+?)\s*\((\d{4})\)\s*$/u', $s, $m)) return [trim($m[1]), (int)$m[2]];
     if (preg_match('/^(.+?) \((\d{4})\. .+\)$/u', $s, $m)) return [trim($m[1]), (int)$m[2]];
     $c = clean_title($s);
     if (preg_match('/^(.+?)[\s(]+((?:19|20)\d{2})\b/u', $c, $m) && mb_strlen(trim($m[1])) > 1) return [trim($m[1], ' ('), (int)$m[2]];
@@ -97,10 +98,144 @@ function read_csv(string $file): array {
 
 function lc(string $p): string { return mb_strtolower(rtrim($p, '\\')); }
 
+// Общая папка всех файлов списка: подсказка, если адрес медиатеки не указан или не совпал
+function guess_root(array $paths): string {
+    $c = null;
+    foreach ($paths as $p) {
+        $d = array_slice(explode('\\', $p), 0, -1);
+        if ($c === null) { $c = $d; continue; }
+        $n = 0;
+        while (isset($c[$n], $d[$n]) && mb_strtolower($c[$n]) === mb_strtolower($d[$n])) $n++;
+        $c = array_slice($c, 0, $n);
+    }
+    $c ??= []; $min = ($c[0] ?? 'x') === '' ? 4 : 1; // \\сервер\папка или диск
+    if (count($c) > $min && preg_match(SERIES_RX, end($c))) array_pop($c);
+    return count($c) >= $min ? implode('\\', $c) : '';
+}
+
+// Лежит ли файл в папке
+function under(?string $p, string $root): bool { return $root !== '' && str_starts_with(lc((string)$p) . '\\', lc($root) . '\\'); }
+
+function cards_under(string $root): int {
+    return count(array_filter(db()->query('SELECT path, file FROM items')->fetchAll(), fn($i) => under($i['file'] ?: $i['path'], $root)));
+}
+
+// Меняется адрес папки: спросить, та же ли она? Не спрашиваем, если по новому адресу карточки уже есть
+function root_question(string $old, string $new): bool {
+    return $old !== '' && lc($old) !== lc($new) && !cards_under($new) && cards_under($old);
+}
+
+// Прежний адрес той же папки: в ней лежат те же файлы, что и в списке. Пусто, если совпало меньше половины
+function moved_from(array $rows, string $root): string {
+    if ($root === '' || cards_under($root)) return '';
+    $have = [];
+    foreach ($rows as $f) if (under($f['full'], $root))
+        for ($d = substr(lc($f['full']), strlen(lc($root)) + 1); $d !== ''; $d = substr($d, 0, (int)strrpos($d, '\\'))) $have[$d] = true;
+    $votes = [];
+    foreach (db()->query('SELECT path, file FROM items') as $i) {
+        $parts = explode('\\', (string)($i['file'] ?: $i['path']));
+        for ($n = ($parts[0] === '' ? 4 : 1); $n < count($parts); $n++)
+            if (isset($have[lc(implode('\\', array_slice($parts, $n)))])) { $b = implode('\\', array_slice($parts, 0, $n)); $votes[$b] = ($votes[$b] ?? 0) + 1; break; }
+    }
+    arsort($votes); $old = (string)array_key_first($votes);
+    return $votes && $votes[$old] * 2 >= cards_under($old) ? $old : '';
+}
+
+// Заменить адрес папки в карточках, сериях и истории просмотра
+function move_root(string $old, string $new): int {
+    $pdo = db(); $n = cards_under($old); $len = mb_strlen($old);
+    $pdo->beginTransaction();
+    foreach ([['items', 'path', ', updated_at = updated_at'], ['items', 'file', ', updated_at = updated_at'], ['episodes', 'path', ''], ['history', 'path', ', path_key = MD5(path)']] as [$table, $col, $more])
+        $pdo->prepare("UPDATE IGNORE $table SET $col = CONCAT(?, SUBSTRING($col, ?))$more WHERE LOWER(LEFT(CONCAT($col, '\\\\'), ?)) COLLATE utf8mb4_bin = ?")
+            ->execute([$new, $len + 1, $len + 1, mb_strtolower($old) . '\\']);
+    $pdo->commit();
+    return $n;
+}
+
+// Серии среди фильмов, даже если всё свалено в одну папку. Узнаём по имени файла:
+// точно серия — «Название.S01E02», «Название 1x02»; похоже на серию — «2 серия», «2 из 6», «E02», «Название 02», «2 Название»
+const EP_SURE = '/(?<![\p{L}\d])(?:S\d{1,2}[ ._-]?EP?(\d{1,3})|\d{1,2}x(\d{2}))(?!\d)/iu';
+const EP_LIKE = '/(?<![\p{L}\d])(?:(\d{1,3})(?:-?я)?\s*сери[яи]|сери[яи]\s*(\d{1,3})|(\d{1,3})\s*из\s*\d{1,3}|(?:EP?|Episode)[ ._]?(\d{2,3}))(?![\p{L}\d])/iu';
+const EP_TAIL = '/[ ._-]+(\d{2,3})(?=\s*(?:$|[\[(](?!(?:19|20)\d{2}[\])])|\s-\s))/u';
+const COMMON_DIR = '/^(movies?|films?|video|видео|фильмы?|кино|сериалы|мультфильмы|мультики|аниме|anime|downloads?|загрузки|торренты|torrents?|новая папка.*|new folder.*|разное|temp)$/iu';
+const SEASON_DIR = '/^(season|сезон|s)[ ._]*\d+|^\d+[ ._-]*(й\s*)?(сезон|season)/iu';
+
+// Название сериала из имени папки или начала имени файла → [название, год]
+function show_title(string $n): array {
+    $n = preg_replace('/(?<![\p{L}\d])(?:S\d{1,2}(?!\p{L})|(?:season|сезон)[ ._]*\d+|\d+[ ._-]*(?:й\s*)?(?:season|сезон)).*$/iu', '', str_replace('_', ' ', $n));
+    if (preg_match('/^(.+?)\s*\((\d{4})\)[\s.-]*$/u', $n, $m)) return [$m[1], (int)$m[2]];
+    if (preg_match('/^(.+?)[ .(\[]+((?:19|20)\d{2})[ .)\]-]*$/u', $n, $m)) return [clean_title($m[1] . '.x') === '' ? $m[1] : clean_title($m[1]), (int)$m[2]];
+    return [trim(clean_title($n), " .-_(["), null];
+}
+
+// Файл → группа: key, dir, whole (вся папка — один сериал), title, year, num, coll (в папке есть и другое)
+function mini_groups(array $files, array $all, string $root): array {
+    $dirs = [];
+    foreach ($files as $f) {
+        $dir = substr($f['full'], 0, strrpos($f['full'], '\\')); $season = false;
+        if (strlen($dir) > strlen($root) && preg_match(SEASON_DIR, substr($dir, strrpos($dir, '\\') + 1))) { $dir = substr($dir, 0, strrpos($dir, '\\')); $season = true; }
+        $st = stem(substr($f['full'], strrpos($f['full'], '\\') + 1)); $x = ['f' => $f['full'], 'dir' => $dir, 'season' => $season, 'num' => null, 'show' => null, 'sure' => false];
+        foreach ([EP_SURE, EP_LIKE, EP_TAIL] as $i => $rx) if (preg_match($rx, $st, $m, PREG_OFFSET_CAPTURE)) {
+            $x['num'] = (int)end($m)[0]; $x['sure'] = $i === 0; $x['dash'] = $i === 2; $x['show'] = show_title(substr($st, 0, $m[0][1])); break;
+        }
+        if (preg_match('/^(\d{1,3})(?:[ ._-]+(.*\p{L}.*))?$/u', $st, $m)) { $x['lead'] = (int)$m[1]; $x['name'] = isset($m[2]) ? show_title($m[2]) : null; }
+        $dirs[lc($dir)][] = $x;
+    }
+    $out = []; $whole = [];
+    foreach ($dirs as $ld => $list) {
+        $dir = $list[0]['dir']; $name = substr($dir, strrpos($dir, '\\') + 1); $n = count($list);
+        [$ft, $fy] = show_title($name);
+        $has = fn($fn) => count(array_filter($list, $fn));
+        $sure = $has(fn($x) => $x['sure']); $marked = $has(fn($x) => $x['num'] !== null && empty($x['dash'])); $dash = $has(fn($x) => $x['num'] !== null);
+        $plain = $has(fn($x) => isset($x['lead']) && empty($x['name'][1])); $bare = $has(fn($x) => isset($x['lead']) && $x['name'] === null);
+        $shows = []; foreach ($list as $x) if ($x['sure'] && $x['show'][0] !== '') $shows[mb_strtolower($x['show'][0])] = true;
+        $own = strlen($dir) > strlen($root) && $ft !== '' && !preg_match(COMMON_DIR, $name) && count($shows) < 2;
+        // «01. Пилот», «02. Прачечная» — серии; «1. Гарри Поттер и…» в папке «Гарри Поттер» — разные фильмы
+        // «Штрафбат 01», «Штрафбат 02» — серии; «Рокки 2», «Рокки 3» без нуля — разные фильмы
+        $zero = fn($g) => count(array_unique(array_map(fn($x) => mb_strtolower($x['show'][0] ?? ''), $g))) === 1 && array_filter($g, fn($x) => $x['num'] > 0 && $x['num'] < 10);
+        $alien = !$has(fn($x) => isset($x['name']) && mb_stripos($x['name'][0], $ft) !== false);
+        $split = season_of_dir($name) !== null;
+        if ($own && ($split || $sure === $n || $has(fn($x) => $x['season']) || $n > 1 && ($marked === $n || $bare === $n || $plain === $n && ($fy || $n >= 8 || $n > 2 && $alien) || $dash === $n && $zero($list)))) {
+            // «Друзья 1 сезон» и «Друзья 2 сезон» рядом — один сериал
+            $g = ['key' => $split ? lc(substr($dir, 0, strrpos($dir, '\\'))) . '|' . mb_strtolower($ft) : $ld, 'dir' => $split ? substr($dir, 0, strrpos($dir, '\\')) : $dir, 'whole' => !$split, 'title' => $ft, 'year' => $fy, 'coll' => false];
+            foreach ($list as $x) $out[lc($x['f'])] = $g + ['num' => $x['num'] ?? $x['lead'] ?? null];
+            if (!$split) $whole[$ld] = $g;
+            continue;
+        }
+        // папка общая: собираем по названию
+        $same = [];
+        foreach ($list as $x) {
+            if ($x['num'] !== null && $x['show'][0] !== '') $same['s|' . mb_strtolower($x['show'][0])][] = $x + ['t' => $x['show']];
+            elseif (isset($x['name'])) $same['n|' . mb_strtolower(implode('|', $x['name']))][] = $x + ['t' => $x['name']];
+        }
+        foreach ($same as $k => $g) {
+            $nums = count(array_unique(array_map(fn($x) => $x['num'] ?? $x['lead'], $g))); $isSure = (bool)array_filter($g, fn($x) => $x['sure']);
+            if (!$isSure && ($nums < 2 || !empty($g[0]['dash']) && !$zero($g))) continue;
+            $year = max(array_map(fn($x) => $x['t'][1] ?? 0, $g)) ?: ($own ? $fy : null);
+            foreach ($g as $x) $out[lc($x['f'])] = ['key' => $ld . '|' . $k, 'dir' => $dir, 'whole' => $own && count($g) === ($all[$ld] ?? 0), 'title' => $x['t'][0], 'year' => $year, 'coll' => $own, 'num' => $x['num'] ?? $x['lead']];
+        }
+    }
+    // «Спецвыпуски» и другие подпапки внутри папки сериала
+    foreach ($files as $f) for ($d = $lf = lc($f['full']); !isset($out[$lf]) && ($p = strrpos($d, '\\')) !== false && $p > strlen($root); ) {
+        $d = substr($d, 0, $p);
+        if (isset($whole[$d])) $out[$lf] = $whole[$d] + ['num' => null];
+    }
+    return $out;
+}
+// Название серии без названия самого сериала: «Два капитана (Татариновы) 2 из 6 с. Шкипер» → «Татариновы»
+function mini_ep_title(string $t, string $show): string {
+    $t = preg_replace('/\s*\b\d{1,3}\s*из\s*\d{1,3}\b.*$/u', '', $t);
+    $t = preg_replace('/^.*?\s-\s\d{2,3}\s-\s|(?<=\p{L})[ ._-]+0\d$/u', '', $t);
+    $t = preg_replace('/(?<![\p{L}\d])(?:EP?|Episode)[ ._]?\d{2,3}(?![\p{L}\d])/iu', '', $t);
+    if (mb_stripos($t, $show) === 0) $t = mb_substr($t, mb_strlen($show));
+    $t = preg_replace('/^\W*\(?(?:19|20)\d{2}\)?\W*$/u', '', $t);
+    return trim($t, " .-_()");
+}
+
 // Главная функция: строит план изменений
 function build_plan(array $rows): array {
     $pdo = db();
-    $root = lc(cfg('nas_root'));
+    $root = lc(nas_root());
     $items = $pdo->query("SELECT i.id, i.type, i.title, i.path, i.file, c.name AS collection FROM items i LEFT JOIN collections c ON c.id = i.collection_id")->fetchAll();
     $byFile = []; $byFolder = [];
     foreach ($items as $it) {
@@ -114,7 +249,7 @@ function build_plan(array $rows): array {
     foreach ($eps as $e) { if (preg_match(VID_RX, $e['path'])) $epFile[lc($e['path'])] = $e; else $epFolder[lc($e['path'])] = $e; }
 
     $seenItem = []; $seenEp = []; $itemSize = []; $itemFiles = []; $epSize = [];
-    $newEps = []; $unknown = [];
+    $newEps = []; $unknown = []; $known = []; // known: файл → сериал, в котором он уже есть
     foreach ($rows as $f) {
         $lf = lc($f['full']);
         $owner = null; $ep = null;
@@ -139,6 +274,7 @@ function build_plan(array $rows): array {
             [$label, $sn, $num, $t] = ep_place($rel, $itemById[$owner]['type']);
             $newEps[$owner][] = ['key' => md5($lf), 'season' => $label, 'sn' => $sn, 'num' => $num, 'title' => $t, 'path' => $f['full'], 'size' => $f['size']];
         } elseif (!$owner) { $unknown[] = $f; continue; }
+        if ($itemById[$owner]['type'] !== 'movie') $known[$lf] = $owner;
         $seenItem[$owner] = true;
         $itemSize[$owner] = ($itemSize[$owner] ?? 0) + $f['size'];
         $itemFiles[$owner] = ($itemFiles[$owner] ?? 0) + 1;
@@ -149,19 +285,39 @@ function build_plan(array $rows): array {
     $folderColl = [];
     foreach ($items as $it) {
         $p = $it['file'] ?: $it['path'];
-        if ($it['collection'] && $p) { $parts = explode('\\', substr($p, strlen(cfg('nas_root')) + 1)); if (count($parts) > 2) $folderColl[mb_strtolower($parts[0] . '\\' . $parts[1])] = $it['collection']; }
+        if ($it['collection'] && under($p, nas_root())) { $parts = explode('\\', substr($p, strlen(nas_root()) + 1)); if (count($parts) > 2) $folderColl[mb_strtolower($parts[0] . '\\' . $parts[1])] = $it['collection']; }
     }
-    $nasRoot = rtrim(cfg('nas_root'), '\\');
+    $nasRoot = nas_root(); $outside = []; // файлы вне папки медиатеки
+    $inside = []; $all = [];
+    foreach ($rows as $f) if ($nasRoot !== '' && str_starts_with(lc($f['full']), lc($nasRoot) . '\\')) $inside[] = $f;
+    foreach ($rows as $f) for ($d = lc($f['full']); ($p = strrpos($d, '\\')) !== false && $p >= strlen(lc($nasRoot)); ) { $d = substr($d, 0, $p); $all[$d] = ($all[$d] ?? 0) + 1; }
+    $minis = mini_groups($inside, $all, $nasRoot);
+    $ownerOf = [];
+    foreach ($known as $lf => $id) if (isset($minis[$lf])) $ownerOf[$minis[$lf]['key']] = $id;
     foreach ($unknown as $f) {
-        if (stripos($f['full'], $nasRoot . '\\') !== 0) continue;
+        if ($nasRoot === '' || !str_starts_with(lc($f['full']), lc($nasRoot) . '\\')) { $outside[] = $f['full']; continue; }
         $parts = explode('\\', substr($f['full'], strlen($nasRoot) + 1));
         $top = $parts[0];
-        $isSeries = count($parts) > 2 && !preg_match('/^(movies|фильмы)$/iu', $top) && preg_match('/^(tv ?series|series|сериалы|tv)$/iu', $top);
+        $isSeries = count($parts) > 2 && !preg_match('/^(movies|фильмы)$/iu', $top) && preg_match(SERIES_RX, $top);
         if ($isSeries) {
             $key = $nasRoot . '\\' . $parts[0] . '\\' . $parts[1];
             $g = &$groups[lc($key)];
             $g ??= ['type' => 'series', 'folder' => $key, 'name' => $parts[1], 'files' => [], 'rel' => []];
             $g['files'][] = $f + ['rel' => array_slice($parts, 2)];
+            unset($g); continue;
+        }
+        if ($m = $minis[lc($f['full'])] ?? null) {
+            $rel = explode('\\', substr($f['full'], strlen($m['dir']) + 1));
+            if ($id = $ownerOf[$m['key']] ?? null) { // новая серия уже добавленного сериала
+                [$label, $sn, $num, $t] = ep_place($rel, $itemById[$id]['type']);
+                $newEps[$id][] = ['key' => md5(lc($f['full'])), 'season' => $label, 'sn' => $sn, 'num' => $m['num'] ?? $num, 'title' => mini_ep_title($t, $m['title']), 'path' => $f['full'], 'size' => $f['size']];
+                $seenItem[$id] = true; $itemSize[$id] = ($itemSize[$id] ?? 0) + $f['size']; $itemFiles[$id] = ($itemFiles[$id] ?? 0) + 1;
+                continue;
+            }
+            $g = &$groups['mini|' . $m['key']];
+            $g ??= ['type' => 'series', 'mini' => $m, 'folder' => $m['whole'] ? $m['dir'] : $f['full'], 'name' => $m['title'], 'files' => [],
+                'coll_dir' => $m['coll'] && !$m['whole'] && count($parts) > 2 ? $parts[0] . '\\' . $parts[1] : null, 'parts' => $parts];
+            $g['files'][] = $f + ['rel' => $rel, 'num' => $m['num']];
             unset($g); continue;
         }
         $bd = null;
@@ -170,13 +326,13 @@ function build_plan(array $rows): array {
         else { $key = $f['full']; $name = end($parts); $isFolder = false; }
         $g = &$groups[lc($key)];
         $g ??= ['type' => 'movie', 'folder' => $isFolder ? $key : null, 'file' => $isFolder ? null : $key, 'name' => $name, 'files' => [],
-            'coll_dir' => count($parts) > 2 ? $parts[0] . '\\' . $parts[1] : null, 'parts' => $parts];
+            'coll_dir' => ($bd ?? count($parts) - 1) > 1 ? $parts[0] . '\\' . $parts[1] : null, 'parts' => $parts];
         $g['files'][] = $f;
         unset($g);
     }
     // сколько новых фильмов в каждой подпапке (для определения коллекций)
     $perDir = [];
-    foreach ($groups as $g) if ($g['type'] === 'movie' && $g['coll_dir']) $perDir[$g['coll_dir']] = ($perDir[$g['coll_dir']] ?? 0) + 1;
+    foreach ($groups as $g) if (!empty($g['coll_dir'])) $perDir[$g['coll_dir']] = ($perDir[$g['coll_dir']] ?? 0) + 1;
 
     $newItems = [];
     foreach ($groups as $k => $g) {
@@ -188,9 +344,16 @@ function build_plan(array $rows): array {
             $title = preg_replace('/\s*\b[Ss]\d{2}\b.*$/u', '', $title) ?: $title;
             $item += ['title' => $title, 'year' => $year, 'path' => $g['folder'], 'file' => null];
             if (count($g['files']) <= 12 && !array_filter($g['files'], fn($f) => count($f['rel']) > 1 || epinfo(end($f['rel']))[0])) $item['type'] = 'mini';
+            if ($m = $g['mini'] ?? null) {
+                $item['title'] = $m['title']; $item['year'] = $m['year'];
+                $sn = array_unique(array_map(fn($f) => ep_place($f['rel'], 'series')[1] ?: 1, $g['files']));
+                $item['type'] = count($g['files']) <= 12 && count($sn) === 1 ? 'mini' : 'series';
+                if ($g['coll_dir']) $item['collection'] = $folderColl[mb_strtolower($g['coll_dir'])] ?? preg_replace('/\s*\(\d{4}(?:-\d{4})?\)\s*$/u', '', $g['parts'][1]);
+            }
             $seasons = [];
             foreach ($g['files'] as $f) {
                 [$label, $sn, $num, $t] = ep_place($f['rel'], $item['type']);
+                if ($m) { $num = $f['num'] ?? $num; $t = mini_ep_title($t, $m['title']); }
                 $seasons[$label]['sn'] = $sn;
                 $seasons[$label]['eps'][] = ['num' => $num, 'title' => $t, 'path' => $f['full'], 'size' => $f['size']];
             }
@@ -203,6 +366,8 @@ function build_plan(array $rows): array {
         } else {
             $single = $g['coll_dir'] && ($perDir[$g['coll_dir']] ?? 0) === 1 && !isset($folderColl[mb_strtolower($g['coll_dir'])]);
             $src = $single ? $g['parts'][1] : $g['name'];
+            // «Начало (2010)\inception.mkv»: название берём у папки, если видео в ней одно
+            if (count($g['parts']) === 2 && ($all[lc($nasRoot . '\\' . $g['parts'][0])] ?? 0) === 1 && preg_match('/\(\d{4}\)\s*$/', $g['parts'][0])) $src = $g['parts'][0];
             [$title, $year] = title_year($src);
             if (!$year) [, $year] = title_year($g['name']);
             $title = preg_replace('/^\d+\.\s*/u', '', $title);
@@ -216,14 +381,18 @@ function build_plan(array $rows): array {
     usort($newItems, fn($a, $b) => strcmp($a['path'], $b['path']));
 
     $missingItems = [];
-    foreach ($items as $it) if (!isset($seenItem[$it['id']])) $missingItems[] = $it;
+    $other = 0; // карточки из других папок: в этом списке их и не должно быть
+    foreach ($items as $it) {
+        if (!under($it['file'] ?: $it['path'], $nasRoot)) $other++;
+        elseif (!isset($seenItem[$it['id']])) $missingItems[] = $it;
+    }
     $missingEps = [];
     $epTitles = [];
     if ($eps) {
         foreach ($pdo->query("SELECT e.id, e.title, e.path, i.title AS item_title, i.id AS item_id FROM episodes e JOIN seasons s ON s.id = e.season_id JOIN items i ON i.id = s.item_id") as $e)
-            if (!isset($seenEp[$e['id']]) && isset($seenItem[$e['item_id']])) $missingEps[] = $e;
+            if (!isset($seenEp[$e['id']]) && isset($seenItem[$e['item_id']]) && under($e['path'], $nasRoot)) $missingEps[] = $e;
     }
-    return ['rows' => count($rows), 'new_items' => $newItems, 'new_eps' => $newEps, 'missing_items' => $missingItems, 'missing_eps' => $missingEps,
+    return ['outside' => $outside, 'inside' => count($inside), 'other' => $other, 'rows' => count($rows), 'new_items' => $newItems, 'new_eps' => $newEps, 'missing_items' => $missingItems, 'missing_eps' => $missingEps,
         'item_size' => $itemSize, 'item_files' => $itemFiles, 'ep_size' => $epSize, 'titles' => array_column($items, 'title', 'id')];
 }
 

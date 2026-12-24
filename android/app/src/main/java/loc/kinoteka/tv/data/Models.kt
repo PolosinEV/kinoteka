@@ -1,5 +1,6 @@
 package loc.kinoteka.tv.data
 
+import loc.kinoteka.tv.Sort
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -36,6 +37,8 @@ data class Item(
     val file: String,
     val seasons: List<Season>,
     val eps: Int,
+    val kp: Double? = null,    // рейтинги Кинопоиска и IMDb
+    val imdb: Double? = null,
 ) {
     val typeName: String
         get() = when (type) { "series" -> t("Сериал"); "mini" -> t("Мини-сериал"); else -> t("Фильм") }
@@ -45,6 +48,12 @@ data class Item(
 
     /** Все серии по порядку: номер сезона в списке и серия */
     val allEpisodes: List<Pair<Int, Episode>> by lazy { seasons.flatMapIndexed { i, s -> s.episodes.map { i to it } } }
+
+    /** Рейтинг для постера: выбранный в сортировке, иначе Кинопоиск на русском и IMDb на других языках */
+    fun rating(sort: Sort? = null): Pair<String, Double>? {
+        val k = kp?.let { t("КП") to it }; val i = imdb?.let { "IMDb" to it }
+        return when { sort == Sort.Kp -> k; sort == Sort.Imdb -> i; Lang.code == "ru" -> k ?: i; else -> i ?: k }
+    }
 
     /** Файл фильма */
     val movieFile: String get() = file.ifBlank { path }
@@ -57,12 +66,13 @@ data class Item(
     }
 }
 
-data class Catalog(val version: String, val built: String, val items: List<Item>)
+data class Catalog(val version: String, val built: String, val items: List<Item>, val credits: String = "")
 
 fun norm(s: String) = s.lowercase().replace('ё', 'е')
 
 private fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k, "")
 private fun JSONObject.intOrNull(k: String): Int? = if (has(k) && !isNull(k)) optInt(k).takeIf { it > 0 } else null
+private fun JSONObject.rating(k: String): Double? = optDouble(k).takeIf { it > 0 }
 private fun JSONObject.strList(k: String): List<String> {
     val a = optJSONArray(k) ?: return emptyList()
     return (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
@@ -97,10 +107,11 @@ fun parseCatalog(json: String): Catalog {
                 desc = o.str("desc"), poster = o.str("poster"), wide = o.optBoolean("wide"),
                 size = o.optLong("size"), files = o.optInt("files"), added = o.str("added"),
                 path = o.str("path"), file = o.str("file"), seasons = seasons, eps = o.optInt("eps"),
+                kp = o.rating("rating_kp"), imdb = o.rating("rating_imdb"),
             )
         )
     }
-    return Catalog(root.optString("version"), root.optString("built"), items)
+    return Catalog(root.optString("version"), root.optString("built"), items, root.optString("credits"))
 }
 
 fun fmtSize(b: Long): String {
@@ -108,6 +119,8 @@ fun fmtSize(b: Long): String {
     val gb = b / 1e9
     return if (gb >= 1) t("%s ГБ", String.format(Locale.US, "%.1f", gb).replace(".", t("_dec"))) else t("%s МБ", Math.round(b / 1e6))
 }
+
+fun fmtRating(r: Double) = String.format(Locale.US, "%.1f", r).replace(".", t("_dec"))
 
 fun fmtRuntime(m: Int?): String {
     if (m == null || m <= 0) return ""
