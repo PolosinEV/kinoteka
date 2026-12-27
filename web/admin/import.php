@@ -86,7 +86,8 @@ Get-ChildItem -LiteralPath '<?= h(str_replace("'", "''", $root) . (str_ends_with
 
 <?php elseif ($step === 'preview'):
   $nNew = count($plan['new_items']); $nEps = array_sum(array_map('count', $plan['new_eps'])); $nMis = count($plan['missing_items']); $nMisE = count($plan['missing_eps']);
-  $bulk = $nMis > 0.3 * max(1, count($plan['titles']) - $plan['other']); ?>
+  // примеры из установщика не в счёт: их файлов на NAS никогда не было
+  $bulk = $nMis - $plan['samples'] > 0.3 * max(1, count($plan['titles']) - $plan['other'] - $plan['samples']); ?>
 <form method="post" class="card" id="apply">
   <?= csrf_field() ?><input type="hidden" name="action" value="apply">
   <p><?= t('Видеофайлов в выгрузке: %s. Новых карточек: %s, новых серий в существующих сериалах: %s, пропало карточек: %s, пропало серий: %s.', (int)$plan['rows'], "<b>$nNew</b>", "<b>$nEps</b>", "<b>$nMis</b>", "<b>$nMisE</b>") ?>
@@ -132,7 +133,7 @@ Get-ChildItem -LiteralPath '<?= h(str_replace("'", "''", $root) . (str_ends_with
   <h2><?= t('Нет на диске') ?></h2>
   <p class="hint"><?= t('Этих карточек нет в выгрузке. Отметьте те, что нужно удалить из каталога.') ?></p>
   <?php foreach ($plan['missing_items'] as $it): ?>
-    <label class="check imp__ep"><input type="checkbox" name="del[<?= h($it['id']) ?>]" value="1"<?= $bulk ? '' : ' checked' ?>> <?= h($it['title']) ?> <span class="sub"><?= h($it['file'] ?: $it['path']) ?></span></label>
+    <label class="check imp__ep"><input type="checkbox" name="del[<?= h($it['id']) ?>]" value="1"<?= $bulk || !empty($it['sample']) ? '' : ' checked' ?>> <?= h($it['title']) ?> <span class="sub"><?= h($it['file'] ?: $it['path']) ?></span></label>
   <?php endforeach; endif; ?>
 
   <?php if ($nMisE): ?>

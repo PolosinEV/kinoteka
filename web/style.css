@@ -32,6 +32,9 @@ button,input,select{font:inherit;color:inherit}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
 /* top bar */
+/* тонкие полосы прокрутки в цвет темы */
+html{scrollbar-color:color-mix(in srgb,var(--faint) 60%,transparent) transparent}
+*{scrollbar-width:thin}
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 .top__inner{max-width:1440px;margin:0 auto;padding:12px 24px;display:flex;gap:18px;align-items:center}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;flex:none}
@@ -126,6 +129,26 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .cell:hover .fav{transform:translateY(-4px)}
 .fav[aria-pressed=true] svg,.d__fav[aria-pressed=true] svg{fill:var(--r1);stroke:var(--r1)}
 .d__fav{margin-top:14px}
+.d__watch{display:flex;gap:10px;margin-top:16px}
+.d__watch .btn{height:48px;margin:0;font-size:16px}
+.d__watch .btn:first-child{flex:1;justify-content:center;max-width:420px}
+.d__watch .btn:first-child svg{width:22px;height:22px}
+.d__watch .d__fav{width:48px;padding:0;justify-content:center}
+.d__watch .d__fav span{display:none}
+.d__watch--pc .btn:first-child{flex:none;padding:0 26px}
+.box__right{display:flex;align-items:center;gap:12px}
+.vlc-hint{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.setup-info{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.setup-info summary{width:fit-content;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.setup-info ul{margin:8px 0 0;padding:12px 16px 12px 30px;border:1px solid var(--line);border-radius:12px;background:var(--surface);line-height:1.5;overflow-wrap:anywhere}
+.setup-info li+li{margin-top:6px}
+.box .vlc-hint{margin:0;padding:0 16px 14px}
+.vlc-ask{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:440px;margin:auto;z-index:70;padding:16px;border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--text) 9%,var(--bg));box-shadow:0 12px 40px #0008}
+.vlc-ask b{display:block;font-size:17px}
+.vlc-ask p{margin:4px 0 14px;font-size:14px;line-height:1.4;color:var(--muted)}
+.vlc-ask div{display:flex;flex-wrap:wrap;gap:8px}
+.vlc-ask .btn{height:44px}
+.vlc-ask .btn:first-child{flex:1;justify-content:center}
 @media (hover:none){.fav{opacity:1}}
 .notice{margin:20px 0 0;padding:12px 16px;border-radius:12px;background:color-mix(in srgb,var(--accent) 18%,transparent)}
 
@@ -195,6 +218,8 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .mini-btn{width:30px;height:30px;display:grid;place-items:center;border-radius:8px;border:1px solid transparent;background:transparent;cursor:pointer;color:var(--muted)}
 .mini-btn:hover{border-color:var(--line);color:var(--text);background:var(--surface)}
 .mini-btn svg{width:16px;height:16px}
+.mini-btn--play{width:40px;height:40px;color:var(--accent)}
+.mini-btn--play svg{width:20px;height:20px}
 .related{padding:0 32px 32px}
 .related h3{font:700 17px/1.2 var(--font-display);margin:0 0 14px}
 .related__row{display:grid;grid-auto-flow:column;grid-auto-columns:128px;gap:14px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}

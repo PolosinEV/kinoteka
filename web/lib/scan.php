@@ -116,6 +116,13 @@ function guess_root(array $paths): string {
 // Лежит ли файл в папке
 function under(?string $p, string $root): bool { return $root !== '' && str_starts_with(lc((string)$p) . '\\', lc($root) . '\\'); }
 
+// Вымышленные карточки из установщика: файлов на NAS у них нет и не было
+function is_sample(array $it, string $root): bool {
+    return under($it['path'], $root) && in_array(substr(lc((string)$it['path']), strlen(lc($root)) + 1), [
+        'примеры\последний рейс авроры (1974)', 'примеры\маяк на краю города',
+        'samples\the last flight of aurora (1974)', 'samples\the lighthouse at the edge of town'], true);
+}
+
 function cards_under(string $root): int {
     return count(array_filter(db()->query('SELECT path, file FROM items')->fetchAll(), fn($i) => under($i['file'] ?: $i['path'], $root)));
 }
@@ -382,8 +389,10 @@ function build_plan(array $rows): array {
 
     $missingItems = [];
     $other = 0; // карточки из других папок: в этом списке их и не должно быть
+    $samples = 0;
     foreach ($items as $it) {
-        if (!under($it['file'] ?: $it['path'], $nasRoot)) $other++;
+        if (!isset($seenItem[$it['id']]) && is_sample($it, $nasRoot)) { $samples++; $missingItems[] = $it + ['sample' => true]; }
+        elseif (!under($it['file'] ?: $it['path'], $nasRoot)) $other++;
         elseif (!isset($seenItem[$it['id']])) $missingItems[] = $it;
     }
     $missingEps = [];
@@ -392,7 +401,7 @@ function build_plan(array $rows): array {
         foreach ($pdo->query("SELECT e.id, e.title, e.path, i.title AS item_title, i.id AS item_id FROM episodes e JOIN seasons s ON s.id = e.season_id JOIN items i ON i.id = s.item_id") as $e)
             if (!isset($seenEp[$e['id']]) && isset($seenItem[$e['item_id']]) && under($e['path'], $nasRoot)) $missingEps[] = $e;
     }
-    return ['outside' => $outside, 'inside' => count($inside), 'other' => $other, 'rows' => count($rows), 'new_items' => $newItems, 'new_eps' => $newEps, 'missing_items' => $missingItems, 'missing_eps' => $missingEps,
+    return ['outside' => $outside, 'inside' => count($inside), 'other' => $other, 'samples' => $samples, 'rows' => count($rows), 'new_items' => $newItems, 'new_eps' => $newEps, 'missing_items' => $missingItems, 'missing_eps' => $missingEps,
         'item_size' => $itemSize, 'item_files' => $itemFiles, 'ep_size' => $epSize, 'titles' => array_column($items, 'title', 'id')];
 }
 

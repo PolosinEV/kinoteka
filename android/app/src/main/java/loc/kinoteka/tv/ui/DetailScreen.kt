@@ -56,12 +56,14 @@ fun DetailScreen(vm: AppViewModel, cat: Catalog, item: Item) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(K.bg, K.bg.copy(alpha = .86f), K.bg.copy(alpha = .55f)))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, K.bg), startY = 500f)))
 
-        LazyColumn(
-            contentPadding = PaddingValues(start = padH, end = padH, top = if (LocalLayout.current.compact) 16.dp else 28.dp, bottom = 48.dp),
+        val padTop = if (LocalLayout.current.compact) 16.dp else 28.dp
+        val side = rowSide
+        WithHead(padTop) { h -> LazyColumn(
+            contentPadding = PaddingValues(start = padH, end = padH, top = padTop, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item {
+            item { h.Head {
                 val compact = LocalLayout.current.compact
                 val tags: @Composable () -> Unit = {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -145,7 +147,7 @@ fun DetailScreen(vm: AppViewModel, cat: Catalog, item: Item) {
                         Column(Modifier.weight(1f)) { tags(); Spacer(Modifier.height(12.dp)); titleBlock(); rest() }
                     }
                 }
-            }
+            } }
 
             // факты
             if (item.movieFile.isNotEmpty() || item.directors.isNotEmpty() || item.cast.isNotEmpty() || item.countries.isNotEmpty() || item.studio.isNotEmpty() || item.added.isNotEmpty()) item {
@@ -165,7 +167,7 @@ fun DetailScreen(vm: AppViewModel, cat: Catalog, item: Item) {
             // сезоны и серии
             if (item.seasons.isNotEmpty()) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    LazyRow(Modifier.widerBy(side), horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(side, 4.dp)) {
                         itemsIndexed(item.seasons) { i, s -> Pill("${s.name} · ${s.episodes.size}", selected = seasonIdx == i) { seasonIdx = i } }
                     }
                 }
@@ -189,14 +191,14 @@ fun DetailScreen(vm: AppViewModel, cat: Catalog, item: Item) {
             if (more.isNotEmpty()) {
                 item { Text(t("Ещё из коллекции «%s»", relName), style = T.h3) }
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    LazyRow(Modifier.widerBy(side), horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(side, 8.dp)) {
                         items(more, key = { it.id }) { m ->
                             PosterCard(m, base, 104.dp) { vm.open(Screen.Detail(m.id)) }
                         }
                     }
                 }
             }
-        }
+        } }
     }
 
     LaunchedEffect(item.id) { if (vm.isTv) runCatching { playFr.requestFocus() } }

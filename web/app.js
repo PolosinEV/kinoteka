@@ -21,6 +21,33 @@
   };
   const fmtRuntime = m => m ? (m >= 60 ? t('%s ч', Math.floor(m / 60)) + (m % 60 ? ' ' + t('%s мин', m % 60) : '') : t('%s мин', m)) : '';
   const fileUrl = p => 'file:' + p.replace(/\\/g, '/').split('/').map((s, i) => i < 3 ? s : encodeURIComponent(s)).join('/');
+
+  // «Смотреть в VLC»: только iPhone и iPad (iPad называет себя Mac, но у него есть касания)
+  const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const VIDEO = /\.(mkv|mp4|avi|m4v|mov|wmv|ts|m2ts|iso|mpg|mpeg|webm|flv|vob)$/i;
+  const canVlc = p => IS_IOS && /^\\\\[^\\]+\\/.test(p || '') && VIDEO.test(p);
+  let nasIp = {}; // имя NAS → IP: iPhone не всегда находит NAS по имени
+  if (IS_IOS) fetch('nas.php').then(r => r.json()).then(x => { nasIp = x; }).catch(() => {});
+  // Адрес кодируется дважды: сначала части пути, затем весь адрес внутри ссылки VLC
+  function vlcUrl(p) {
+    const [host, ...rest] = p.slice(2).split('\\');
+    return 'vlc-x-callback://x-callback-url/stream?url=' + encodeURIComponent('smb://' + (nasIp[host.toLowerCase()] || host) + '/' + rest.map(encodeURIComponent).join('/'));
+  }
+
+  // «Открыть папку»: только Windows. Ссылку kinoteka: понимает компьютер, на котором запустили файл из openfolder.php
+  const IS_WIN = !IS_LOCAL && /Windows NT/.test(navigator.userAgent);
+  const canFolder = p => IS_WIN && /^(\\\\[^\\]+\\[^\\]|[a-z]:\\)/i.test(p || '');
+  const dirOf = p => p.slice(0, Math.max(0, p.lastIndexOf('\\')));
+  function folderUrl(p) {
+    const url = 'kinoteka:' + encodeURIComponent(p);
+    return url.length > 2000 ? 'kinoteka:' + encodeURIComponent(dirOf(p)) : url; // длиннее браузер не передаст
+  }
+  // Общая папка серий сезона. Пусто, если это папка всего сериала: для неё есть большая кнопка
+  function seasonDir(d, s) {
+    let dir = s.eps.length ? dirOf(s.eps[0].p || '') : '';
+    for (const e of s.eps) while (dir && !(e.p || '').startsWith(dir + '\\')) dir = dirOf(dir);
+    return dir.startsWith(d.path + '\\') && canFolder(dir) ? dir : '';
+  }
   const decadeOf = y => Math.floor(y / 10) * 10;
 
   // collections (folders + studio)
@@ -111,7 +138,7 @@
     if (d.type === 'series') bits.push(`${d.seasons.length > 1 ? d.seasons.length + ' ' + tn(d.seasons.length, 'сезон|сезона|сезонов') : (d.eps + ' ' + tn(d.eps, 'серия|серии|серий'))}`);
     else if (d.type === 'mini') bits.push(`${d.eps} ${tn(d.eps, 'серия|серии|серий')}`);
     else if (d.g && d.g[0]) bits.push(t(d.g[0]).toLowerCase());
-    return bits.join(' · ');
+    return bits.filter(Boolean).join(' · ');
   }
   function posterHTML(d, cls = 'poster') {
     const inner = d.poster
@@ -204,6 +231,18 @@
   // ---------- detail
   const copyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
   const openIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+  const folderIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  const playIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>';
+  const vlcStore = 'href="https://apps.apple.com/app/id650377962" target="_blank" rel="noopener"';
+  const vlcHint = `<p class="vlc-hint">${t('Нужен бесплатный плеер VLC.')} <a ${vlcStore}>${t('Установить из App Store')}</a></p>`;
+  const folderHint = `<p class="vlc-hint">${t('Не открывается?')} <a href="openfolder.php" download data-setup>${t('Настроить этот компьютер')}</a></p>
+    <details class="setup-info"><summary>${t('Что делает этот файл?')}</summary><ul>
+      <li>${t('Добавляет в Windows ссылки kinoteka:, чтобы кнопка на сайте могла открыть папку в проводнике.')}</li>
+      <li>${t('Создаёт один файл, %LOCALAPPDATA%\\Kinoteka\\folder.js, и один раздел реестра, HKEY_CURRENT_USER\\Software\\Classes\\kinoteka. Права администратора не нужны.')}</li>
+      <li>${t('Ничего не собирает и не отправляет: не читает ваши файлы, пароли и историю браузера, не выходит в интернет и не работает в фоне.')}</li>
+      <li>${t('Открывает только папки медиатеки и не запускает файлы.')}</li>
+      <li>${t('Это обычный текст: до запуска его можно открыть в Блокноте и прочитать. Чтобы всё удалить, запустите файл ещё раз и выберите «Нет».')}</li>
+    </ul></details>`;
   function linkBtn(href, label) { return `<a class="btn btn--ghost btn--sm" href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`; }
   function personBtns(list) { return list.map(n => `<button data-search="${esc(n)}">${esc(n)}</button>`).join(', '); }
 
@@ -233,9 +272,9 @@
 
     let epBox = '';
     if (d.seasons?.length) {
-      epBox = `<div class="box" id="epbox"><div class="box__head"><h3>${d.type === 'mini' ? t('Серии') : t('Сезоны и серии')}</h3><span class="ep__s">${d.eps} ${tn(d.eps, 'файл|файла|файлов')}</span></div>
+      epBox = `<div class="box" id="epbox"><div class="box__head"><h3>${d.type === 'mini' ? t('Серии') : t('Сезоны и серии')}</h3><span class="box__right"><span id="epdir"></span><span class="ep__s">${d.eps} ${tn(d.eps, 'файл|файла|файлов')}</span></span></div>
         ${d.seasons.length > 1 ? `<div class="seasons">${d.seasons.map((s, i) => `<button data-season="${i}" aria-pressed="${i === 0}">${esc(autoName(s.name))} <span class="ep__s">${s.eps.length}</span></button>`).join('')}</div>` : ''}
-        <ul class="eps" id="eps"></ul></div>`;
+        <ul class="eps" id="eps"></ul>${d.seasons.some(s => s.eps.some(e => canVlc(e.p))) ? vlcHint : ''}</div>`;
     }
 
     const desc = (d.desc || t('Описание пока не найдено.')).split(/\n+/).map(p => `<p>${esc(p)}</p>`).join('');
@@ -251,7 +290,9 @@
           <div class="d__kicker"><span class="pill pill--${d.type}">${TYPE[d.type]}</span>${d.year ? `<span>${d.year}</span>` : ''}${d.runtime && d.type === 'movie' ? `<span>· ${fmtRuntime(d.runtime)}</span>` : ''}${d.type !== 'movie' && d.runtime ? `<span>· ${t('серия ~%s мин', d.runtime)}</span>` : ''}${d.rating_kp ? `<span class="rate">${t('Кинопоиск')} <b>${fmtRating(d.rating_kp)}</b></span>` : ''}${d.rating_imdb ? `<span class="rate">IMDb <b>${fmtRating(d.rating_imdb)}</b></span>` : ''}</div>
           <h2 class="d__title" id="d-title">${esc(d.title)}</h2>
           ${d.orig && norm(d.orig) !== norm(d.title) ? `<p class="d__orig">${esc(d.orig)}</p>` : ''}
-          ${favBtn(d, 'btn btn--ghost btn--sm d__fav')}
+          ${canVlc(d.file) && d.type === 'movie' ? `<div class="d__watch"><button class="btn" data-vlc="${esc(d.file)}">${playIcon}<span>${t('Смотреть в VLC')}</span></button>${favBtn(d, 'btn btn--ghost d__fav')}</div>${vlcHint}`
+            : canFolder(path) ? `<div class="d__watch d__watch--pc"><button class="btn" data-folder="${esc(path)}">${folderIcon}<span>${t('Открыть папку')}</span></button>${favBtn(d, 'btn btn--ghost d__fav')}</div>${folderHint}`
+            : favBtn(d, 'btn btn--ghost btn--sm d__fav')}
           ${d.g?.length ? `<div class="d__genres">${d.g.map(g => `<button data-genre-go="${esc(g)}">${esc(t(g))}</button>`).join('')}</div>` : ''}
           <div class="d__desc">${desc}</div>
           <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
@@ -266,12 +307,14 @@
     if (push) { try { history.pushState({ id }, '', '#' + encodeURIComponent(id)); } catch (e) {} }
   }
   function renderEps(d, i) {
-    const s = d.seasons[i];
+    const s = d.seasons[i], dir = seasonDir(d, s);
+    $('#epdir').innerHTML = dir ? `<button class="btn btn--ghost btn--sm" data-folder="${esc(dir)}" title="${esc(dir)}">${folderIcon}<span>${t('Папка сезона')}</span></button>` : '';
     $('#eps').innerHTML = s.eps.map(e => `<li class="ep">
       <span class="ep__n">${String(e.e).padStart(2, '0')}</span>
       <span class="ep__t" title="${esc(autoName(e.t))}">${esc(autoName(e.t))}</span>
       <span class="ep__s">${e.s ? fmtSize(e.s) : ''}</span>
-      <span style="display:flex;gap:2px">
+      <span style="display:flex;align-items:center;gap:2px">
+        ${canVlc(e.p) ? `<button class="mini-btn mini-btn--play" data-vlc="${esc(e.p)}" aria-label="${t('Смотреть в VLC')}: ${esc(autoName(e.t))}">${playIcon}</button>` : ''}
         <button class="mini-btn" data-copy="${esc(e.p)}" aria-label="${t('Копировать путь')}">${copyIcon}</button>
         ${IS_LOCAL ? `<a class="mini-btn" href="${esc(fileUrl(e.p))}" target="_blank" rel="noopener" aria-label="${t('Открыть файл')}">${openIcon}</a>` : ''}
       </span></li>`).join('');
@@ -280,10 +323,29 @@
   let lastFocus = null;
   function closeDetail(push = true) {
     if (el.modal.hidden) return;
-    el.modal.hidden = true; document.body.classList.remove('lock');
+    el.modal.hidden = true; document.body.classList.remove('lock'); hideVlcAsk();
     if (push) { try { history.pushState({}, '', location.pathname + location.search); } catch (e) {} }
     if (lastFocus) lastFocus.focus({ preventScroll: true });
   }
+
+  // ---------- VLC не открылся
+  // Узнать, установлен ли VLC, сайт не может: если через пару секунд страница ещё на экране, предлагаем установить
+  let vlcTimer, vlcAsk;
+  function hideVlcAsk() { clearTimeout(vlcTimer); if (vlcAsk) { vlcAsk.remove(); vlcAsk = null; } }
+  function openVlc(p) {
+    hideVlcAsk();
+    vlcTimer = setTimeout(() => {
+      if (document.hidden) return;
+      vlcAsk = document.createElement('div');
+      vlcAsk.className = 'vlc-ask'; vlcAsk.setAttribute('role', 'status');
+      vlcAsk.innerHTML = `<b>${t('VLC не открылся')}</b><p>${t('Возможно, плеер ещё не установлен. Он бесплатный.')}</p><div><a class="btn" ${vlcStore}>${t('Установить из App Store')}</a><button class="btn btn--ghost" type="button">${t('Закрыть')}</button></div>`;
+      vlcAsk.addEventListener('click', e => { if (e.target.closest('.btn')) hideVlcAsk(); });
+      document.body.appendChild(vlcAsk);
+    }, 2500);
+    location.href = vlcUrl(p);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hideVlcAsk(); });
+  window.addEventListener('pagehide', hideVlcAsk);
 
   // ---------- copy
   async function copy(text) {
@@ -322,6 +384,9 @@
   el.modal.addEventListener('click', e => {
     if (e.target.closest('[data-close]')) return closeDetail();
     const f = e.target.closest('[data-fav]'); if (f) return toggleFav(f.dataset.fav);
+    const v = e.target.closest('[data-vlc]'); if (v) return openVlc(v.dataset.vlc);
+    const fo = e.target.closest('[data-folder]'); if (fo) { location.href = folderUrl(fo.dataset.folder); return; }
+    const su = e.target.closest('[data-setup]'); if (su) { setTimeout(() => { su.parentElement.textContent = t('Запустите скачанный файл kinoteka-folder.cmd, затем снова нажмите «Открыть папку». Если браузер предупредит о файле, выберите «Сохранить».'); }, 300); return; }
     const cp = e.target.closest('[data-copy]'); if (cp) return copy(cp.dataset.copy);
     const se = e.target.closest('[data-season]'); if (se) return renderEps(currentDetail(), +se.dataset.season);
     const c = e.target.closest('.card'); if (c) return openDetail(c.dataset.id);

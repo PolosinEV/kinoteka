@@ -178,9 +178,10 @@ fun HomeScreen(vm: AppViewModel, cat: Catalog) {
 @Composable
 fun ContinueRow(vm: AppViewModel, list: List<Resume>, onFocus: (Item) -> Unit) {
     val first = remember { FocusRequester() }
+    val side = rowSide
     Column {
         Text(t("Продолжить просмотр"), style = T.h3)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 10.dp)) {
+        LazyRow(Modifier.widerBy(side), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(side, 10.dp)) {
             itemsIndexed(list, key = { _, r -> r.item.id }) { i, r ->
                 KSurface(
                     onClick = { vm.resume(r) },
@@ -221,7 +222,7 @@ fun PosterGrid(
     head: (@Composable () -> Unit)? = null,
     onFocus: (Item) -> Unit = {},
 ) {
-    LazyVerticalGrid(
+    WithHead(14.dp) { h -> LazyVerticalGrid(
         columns = GridCells.Adaptive(if (LocalLayout.current.compact) 100.dp else 104.dp),
         state = state,
         contentPadding = PaddingValues(start = padH, end = padH, top = 14.dp, bottom = 40.dp),
@@ -229,7 +230,7 @@ fun PosterGrid(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (head != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }) { head() }
+        if (head != null) item(key = "head", span = { GridItemSpan(maxLineSpan) }) { h.Head(head) }
         items(items.size, key = { items[it].id }) { index ->
             val item = items[index]
             val fr = remember { FocusRequester() }
@@ -245,7 +246,7 @@ fun PosterGrid(
                 }
             }
         }
-    }
+    } }
 }
 
 data class CollectionInfo(val name: String, val items: List<Item>)

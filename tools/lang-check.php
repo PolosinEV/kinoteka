@@ -31,7 +31,7 @@ $common = array_merge(array_keys(MAIN_GENRES), ['Сезон %s', 'Серия %s'
 // сайт
 $w = "$root/web"; $used = $common;
 foreach (array_merge(glob("$w/*.{php,js}", GLOB_BRACE), glob("$w/admin/*.{php,js}", GLOB_BRACE), glob("$w/lib/*.php")) as $f)
-    if (preg_match_all("/\\b(?:tn\\([^']*|t\\((?:[^'()]*\\? )?)'([^'\\n]*[А-Яа-яЁё][^'\\n]*)'/u", file_get_contents($f), $m)) array_push($used, ...$m[1]);
+    if (preg_match_all("/\\b(?:tn\\([^']*|t\\((?:[^'()]*\\? )?)'([^'\\n]*[А-Яа-яЁё][^'\\n]*)'/u", file_get_contents($f), $m)) array_push($used, ...str_replace('\\\\', '\\', $m[1]));
 check('Сайт', dicts("$w/lang/*.php", fn($f) => require $f), array_merge($used, ['фильм', 'сериал']), ['_name', '_plural', '_date', '_dateStyle', '_dec', '_thousands']);
 
 // приложение

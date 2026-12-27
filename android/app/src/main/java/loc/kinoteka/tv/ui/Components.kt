@@ -1,8 +1,11 @@
 package loc.kinoteka.tv.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -19,6 +22,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,6 +77,50 @@ val LocalLayout = staticCompositionLocalOf { LayoutInfo() }
 
 /** Отступ от края экрана: на ТВ — с запасом на overscan, на телефоне — узкий */
 val padH: Dp @Composable get() = if (LocalLayout.current.compact) 16.dp else 48.dp
+
+/**
+ * На ТВ список ставит элемент в фокусе на 30 % высоты экрана, и верх первого блока уходит за край.
+ * Пока фокус внутри первого блока, список стоит в самом начале; ниже прокрутка обычная.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+class HeadScroll(private val usual: BringIntoViewSpec, private val padTop: Float) : BringIntoViewSpec {
+    private var focused = false
+    private var y = 0f
+
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        if (!focused) return usual.calculateScrollDistance(offset, size, containerSize)
+        val top = y - padTop
+        // блок выше экрана: прокручиваем ровно настолько, чтобы кнопка в фокусе была видна
+        return top + (offset - top + size + padTop - containerSize).coerceAtLeast(0f)
+    }
+
+    /** Первый блок списка */
+    @Composable
+    fun Head(content: @Composable () -> Unit) = CompositionLocalProvider(LocalBringIntoViewSpec provides usual) {
+        Box(Modifier.onFocusChanged { focused = it.hasFocus }.onPlaced { y = it.positionInParent().y }) { content() }
+    }
+}
+
+/** Список, у которого первый блок целиком виден при фокусе. [padTop] — верхний отступ списка */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun WithHead(padTop: Dp, list: @Composable (HeadScroll) -> Unit) {
+    val usual = LocalBringIntoViewSpec.current
+    val pad = with(LocalDensity.current) { padTop.toPx() }
+    val spec = remember(usual, pad) { HeadScroll(usual, pad) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides if (LocalLayout.current.isTv) spec else usual) { list(spec) }
+}
+
+/** Запас по бокам ряда на ТВ: ряд обрезает всё за своими краями, в том числе рамку увеличенной карточки */
+val rowSide: Dp @Composable get() = if (LocalLayout.current.isTv) 16.dp else 0.dp
+
+/** Ряд шире родителя на [side] с каждой стороны. Тот же отступ внутри ряда оставляет карточки на месте */
+fun Modifier.widerBy(side: Dp) = if (side == 0.dp) this else layout { m, c ->
+    val s = side.roundToPx()
+    val w = c.maxWidth + 2 * s
+    val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+    layout(c.maxWidth, p.height) { p.place(-s, 0) }
+}
 
 /**
  * Кликабельная поверхность для пульта и для касаний:
